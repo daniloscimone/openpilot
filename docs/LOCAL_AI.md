@@ -1,3 +1,3 @@
 # Local AI
 
-The Python worker and frontends run without a central account. With the libraries and weights installed, use an Ollama or OpenAI-compatible service on loopback. `/offline` selects Local Only routing for model requests. Browser network permissions are independent. The app needs no API key for a loopback Ollama instance. [Local models](LOCAL_MODELS.md)
+The Python worker and OpenTUI run without a central account. Use `openpilot local` to set up Ollama or configure an OpenAI-compatible service on loopback. `/offline` selects Local Only routing for model requests. Browser network permissions are independent. A loopback Ollama instance needs no API key. [Local models](LOCAL_MODELS.md)

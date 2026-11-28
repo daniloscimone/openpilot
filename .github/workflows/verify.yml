@@ -23,28 +23,22 @@ jobs:
       - run: ruff check src tests scripts
       - run: bun run --cwd apps/tui lint
       - run: bun run --cwd apps/tui check
-      - run: bun install --cwd apps/desktop --frozen-lockfile
-      - run: bun run --cwd apps/desktop lint
-      - run: bun run --cwd apps/desktop check
-      - run: bun run --cwd apps/desktop build
       - run: bun test --cwd apps/tui
       - run: pytest
       - run: python -m pip check
       - run: python -m pip wheel --no-deps . -w wheelhouse
       - run: python -m pip_audit --local
       - run: bun audit --cwd apps/tui
-      - run: bun audit --cwd apps/desktop
 
-  desktop:
+  preview:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install -e '.[browser,desktop,dev,package]'
-      - run: OPENPILOT_DISABLE_WEB_VIEW=1 QT_QPA_PLATFORM=offscreen pytest tests/e2e/test_gui.py
-      - run: scripts/build-macos.sh
+      - run: python -m pip install -e '.[computer,preview,dev]'
+      - run: QT_QPA_PLATFORM=offscreen pytest tests/e2e/test_preview.py
 
   secrets:
     runs-on: ubuntu-latest

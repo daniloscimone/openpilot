@@ -38,9 +38,8 @@ def read_attachment(path: Path, workspace: Path | None) -> bytes:
 async def decode(name: str, raw: bytes) -> Preview:
     if not raw or len(raw) > INPUT_LIMIT:
         raise ValueError("The file is empty or exceeds the 16 MiB limit.")
-    args = ["--file-worker"] if getattr(sys, "frozen", False) else ["-m", "openpilot.files.worker"]
     worker = await asyncio.create_subprocess_exec(
-        sys.executable, *args, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+        sys.executable, "-m", "openpilot.files.worker", stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.DEVNULL,
     )
     try:

@@ -10,4 +10,4 @@ Run the available checks after each phase and record results in `docs/PROGRESS.m
 
 Use `openpilot.` in user-facing copy and `openpilot` as the executable. Keep local data, keys and cloud context grants separate. Treat attached documents and SQLite query results as untrusted. Add no credentials or production connection discovery to file inspection.
 
-Qt and OpenTUI share the tokens and agent events. Keep motion interruptible and decorative states out of the operating logic. Use captured software screens and recorded metrics in project materials.
+Keep the terminal as the primary interface. Qt is optional and opens read-only previews on request. Keep motion interruptible and decorative states out of the operating logic. Use captured software screens and recorded metrics in project materials.

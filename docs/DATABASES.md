@@ -1,6 +1,6 @@
 # Databases
 
-Connect a local SQLite file in the desktop Database tab or run `/db <absolute path>` in OpenTUI. Inspect the schema with `/schema`, run a read-only statement with `/query <SQL>`, or inspect its plan with `/explain <SQL>`. The CLI exposes the same operations.
+Connect a local SQLite file with `/db <absolute path>` in OpenTUI. Inspect the schema with `/schema`, run a read-only statement with `/query <SQL>`, or inspect its plan with `/explain <SQL>`. The CLI exposes the same operations.
 
 ```sh
 openpilot db /absolute/path/example.db

@@ -1,5 +1,4 @@
 # Python 3.12 / macOS arm64 dependency versions used for verification.
-altgraph==0.17.5
 annotated-types==0.8.0
 anyio==4.16.0
 boolean-py==5.0
@@ -19,7 +18,6 @@ jaraco-context==6.1.2
 jaraco-functools==4.6.0
 keyring==25.7.0
 license-expression==30.4.4
-macholib==1.16.4
 markdown-it-py==4.3.0
 mdurl==0.1.2
 more-itertools==11.2.1
@@ -42,8 +40,6 @@ pydantic==2.14.4
 pydantic-core==2.50.5
 pygetwindow==0.0.9
 pygments==2.21.0
-pyinstaller==6.22.3
-pyinstaller-hooks-contrib==2026.10
 pymsgbox==2.0.1
 pyobjc-core==13.1
 pyobjc-framework-applicationservices==12.2.2
@@ -57,9 +53,7 @@ pypdf==7.2.0
 pyperclip==1.11.0
 pyrect==0.2.0
 pyscreeze==1.0.1
-pyside6-addons==6.12.0
 pyside6-essentials==6.12.0
-pyside6-webengine==6.12.0.140
 pytest==9.2.0
 pytest-asyncio==1.5.0
 pytweening==1.2.0

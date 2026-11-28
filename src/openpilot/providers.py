@@ -136,7 +136,8 @@ class Provider:
         details = response.get("details") or {}
         return {"model": self.config.model, "format": details.get("format"),
                 "parameters": details.get("parameter_size"), "quantization": details.get("quantization_level"),
-                "reported_capabilities": response.get("capabilities", []),
+                "reported_capabilities": response.get("capabilities") or [],
+                "remote": bool(response.get("remote_host") or response.get("remote_model")),
                 "vision_probe_passed": self.config.vision_verified,
                 "license": safe_text(response.get("license", ""), 4000)}
 

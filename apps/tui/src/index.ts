@@ -4,6 +4,7 @@ import {
 } from "@opentui/core"
 import { CommandRegistry, type Command } from "./commands"
 import { Ipc } from "./ipc"
+import { localSetup } from "./local-setup"
 import { formatDashboard, periods, type Period, type Stats } from "./dashboard"
 import { PilotCore, type Motion } from "./pilot-core"
 import { tokens } from "../../../packages/design-system"
@@ -166,7 +167,7 @@ function draw() {
   panel.add(main)
   const left = new BoxRenderable(renderer, { flexGrow: 1, flexBasis: 0, flexDirection: "column", minHeight: 0, gap: 1 })
   main.add(left)
-  const chat = section(left, confirmation ? t("Conferma richiesta", "Approval required") : "OpenPilot", 1)
+  const chat = section(left, confirmation ? t("Conferma richiesta", "Approval required") : "openpilot.", 1)
   scroll = new ScrollBoxRenderable(renderer, { flexGrow: 1, minHeight: 0, stickyScroll: true,
     stickyStart: "bottom", scrollbarOptions: { visible: true } })
   chat.add(scroll)
@@ -196,7 +197,7 @@ function draw() {
       else if (renderer.width > 68 && !process.env.OPENPILOT_ASCII) scroll.add(new ASCIIFontRenderable(renderer, { text: "openpilot.", font: "tiny", color: colors.accent }))
       else text(scroll, "openpilot.", colors.accent)
       text(scroll, "Your computer. Your agent.")
-      text(scroll, t("\n/provider per scegliere un modello.\n/browser o /workspace per autorizzare un ambiente.", "\nUse /provider to select a model.\nUse /browser or /workspace to authorize a target."), colors.dim)
+      text(scroll, t("\n/local per configurare Ollama e scegliere un modello.\n/browser o /workspace per autorizzare un ambiente.", "\nUse /local to set up Ollama and choose a model.\nUse /browser or /workspace to authorize a target."), colors.dim)
     }
     conversation.forEach(item => text(scroll!, item))
     if (screen && !process.env.OPENPILOT_ASCII) scroll.add(new ImageRenderable(renderer, {
@@ -274,11 +275,22 @@ function updateTerminal(value: string) {
   if (terminalText) terminalText.content = terminalOutput
 }
 
+function transferProgress(line: string) {
+  if (topStatus) topStatus.content = ` openpilot.  ${line}`
+  log(line)
+}
+
 function notify(method: string, data: Record<string, unknown>) {
   switch (method) {
-    case "model.download":
-      log(`${safe(data.model)} · ${safe(data.status)}`)
+    case "local.progress":
+      transferProgress(`Ollama · ${Math.round(Number(data.received) / Number(data.total) * 100)}%`)
       break
+    case "model.download": {
+      const total = Number(data.total)
+      const progress = total > 0 ? ` · ${Math.round(Number(data.completed ?? 0) / total * 100)}%` : ""
+      transferProgress(`${safe(data.model)} · ${safe(data.status)}${progress}`)
+      break
+    }
     case "model.routed":
       log(`${safe(data.role)} · ${safe(data.provider)}/${safe(data.model)}`)
       break
@@ -563,6 +575,8 @@ command("terminal", "Toggle process output or open a manual shell", "Computer", 
       await ipc.call("terminal.pty.open", { confirm, shell })
     })
 }, "[open [shell]|close]")
+command("local", "Set up local AI", "Models", () => localSetup(ipc, prompt, message, refresh, t))
+
 command("provider", "Configure a provider", "Models", value => {
   const [provider, model, endpoint = ""] = value.split(/\s+/)
   if (!provider || !model) return prompt(t("Provider AI", "AI provider"),
@@ -600,15 +614,11 @@ command("attach", "Attach a local file to the session", "Computer", async path =
 }, "<path>")
 command("images", "List session attachments", "Computer", async () => { await call("attachments.list") }, undefined, ["documents", "media"])
 command("formats", "List supported file handlers", "Computer", async () => { await call("formats.list") })
-command("preview", "Preview an attachment", "Computer", async id => {
-  const { png, ...metadata } = await ipc.call<{ png: string | null; text?: string; name?: string }>(
-    "attachments.preview", { id: required(id, "/preview <id|name>") },
-  )
-  if (png) {
-    screen = new Uint8Array(Buffer.from(png, "base64"))
-    message(pretty(metadata))
-  } else prompt(metadata.name ?? "Preview", metadata.text || pretty(metadata))
-}, "<id|name>", ["image"])
+command("preview", "Open a preview window", "Computer", async value => {
+  const id = required(value, "/preview <id|name|screen>")
+  await ipc.call("preview.open", id === "screen" ? { source: "screen" } : { id })
+  message(t("Finestra di anteprima aperta.", "Preview window opened."))
+}, "<id|name|screen>", ["image"])
 command("detach", "Remove a session attachment", "Computer", async id => {
   await call("attachments.remove", { id: required(id, "/detach <id|name>") })
   screen = undefined
@@ -894,6 +904,8 @@ try {
   const recent = await ipc.call<{ id: string; title: string }[]>("sessions.list")
   recentSessions = recent.slice(0, 3).map(item => `${item.id} ${safe(item.title)}`).join("\n")
   updateStatus()
+  if (process.env.OPENPILOT_START_LOCAL === "1")
+    await registry.execute("/local")
 } catch (error) {
   reportError(error)
 }

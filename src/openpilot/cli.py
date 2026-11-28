@@ -28,7 +28,7 @@ def parser() -> argparse.ArgumentParser:
     root.add_argument("--version", action="version", version=f"openpilot. {__version__}")
     root.add_argument("--json", action="store_true", help="Emit JSON for non-interactive results.")
     sub = root.add_subparsers(dest="command")
-    for command in ("doctor", "tui", "desktop", "hardware", "formats", "update"):
+    for command in ("doctor", "tui", "local", "hardware", "formats", "update"):
         sub.add_parser(command)
     for command in ("setup", "install", "repair", "uninstall"):
         setup = sub.add_parser(command)
@@ -217,16 +217,15 @@ def main() -> int:
             elif args.apply:
                 command.append("--apply")
             return subprocess.call(command)
-        if args.command in (None, "tui"):
+        if args.command in (None, "tui", "local"):
             entry = tui_entry()
             bun = shutil.which("bun")
             if not entry or not bun:
                 raise RuntimeError("Install Bun and the TUI dependencies from the project checkout.")
             env = {**os.environ, "OPENPILOT_PYTHON": sys.executable}
+            if args.command == "local":
+                env["OPENPILOT_START_LOCAL"] = "1"
             os.execve(bun, [bun, str(entry)], env)
-        if args.command == "desktop":
-            from .desktop_ui import main as desktop_main
-            return desktop_main()
         return asyncio.run(execute(args))
     except KeyboardInterrupt:
         return 130

@@ -14,9 +14,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PROFILES = {
     "lightweight": (),
-    "full": ("browser", "desktop", "desktop-web", "media"),
-    "developer": ("browser", "desktop", "desktop-web", "media", "dev", "package"),
-    "cloud-only": ("browser", "desktop", "media"),
+    "full": ("browser", "computer", "preview", "media"),
+    "developer": ("browser", "computer", "preview", "media", "dev"),
+    "cloud-only": ("browser", "computer", "preview", "media"),
 }
 
 
@@ -28,15 +28,11 @@ def plan(profile: str, wheelhouse: Path | None) -> dict:
     extras = PROFILES[profile]
     data = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
     packages = data["dependencies"] + sum((data["optional-dependencies"][item] for item in extras), [])
-    requirements = {
-        "python": "3.12", "bun": "1.4.5",
-        "node": "22.12 or supported Vite runtime" if "desktop-web" in extras else None,
-    }
-    locks = ["apps/tui/bun.lock"] + (["apps/desktop/bun.lock"] if "desktop-web" in extras else [])
+    requirements = {"python": "3.12", "bun": "1.4.5"}
     return {
         "profile": profile, "system": platform.system(), "architecture": platform.machine(),
         "environment": str(ROOT / f".venv-openpilot-{profile}"), "requirements": requirements,
-        "packages": packages, "bun_locks": locks, "browsers": ["chromium"] if "browser" in extras else [],
+        "packages": packages, "bun_locks": ["apps/tui/bun.lock"], "browsers": ["chromium"] if "browser" in extras else [],
         "wheel_source": str(wheelhouse) if wheelhouse else "configured Python package index",
         "bun_source": "entries pinned in Bun lockfiles", "download_bytes": None,
         "free_bytes": shutil.disk_usage(ROOT).free, "local_models": [],
@@ -57,7 +53,7 @@ def install(profile: str, wheelhouse: Path | None) -> None:
     version = subprocess.check_output([bun, "--version"], text=True).strip()
     if version != "1.4.5":
         raise SystemExit(f"Expected Bun 1.4.5, found {version}.")
-    if shutil.disk_usage(ROOT).free < (3 if "desktop-web" in extras else 1) * 1024**3:
+    if shutil.disk_usage(ROOT).free < 1024**3:
         raise SystemExit("Free disk space is below the installer threshold.")
     if not target.exists():
         target.mkdir(mode=0o700)
@@ -72,10 +68,6 @@ def install(profile: str, wheelhouse: Path | None) -> None:
     subprocess.run([*pip, "-e", source], cwd=ROOT, check=True)
     subprocess.run([bun, "install", "--cwd", "apps/tui", "--frozen-lockfile",
                     *(["--offline"] if wheelhouse else [])], cwd=ROOT, check=True)
-    if "desktop-web" in extras:
-        subprocess.run([bun, "install", "--cwd", "apps/desktop", "--frozen-lockfile",
-                        *(["--offline"] if wheelhouse else [])], cwd=ROOT, check=True)
-        subprocess.run([bun, "run", "--cwd", "apps/desktop", "build"], cwd=ROOT, check=True)
     if "browser" in extras:
         if wheelhouse:
             from os import environ

@@ -15,12 +15,13 @@ import pytest
 pytestmark = pytest.mark.skipif(not shutil.which("bun"), reason="Bun is unavailable")
 
 
-def test_opentui_palette_and_ipc(tmp_path):
+@pytest.mark.parametrize("entrypoint", ["tui", "local"])
+def test_opentui_palette_and_ipc(tmp_path, entrypoint):
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 36, 120, 0, 0))
     env = {**os.environ, "TERM": "xterm-256color", "OPENPILOT_HOME": str(tmp_path)}
     process = subprocess.Popen(
-        [sys.executable, "-m", "openpilot.cli", "tui"], env=env,
+        [sys.executable, "-m", "openpilot.cli", entrypoint], env=env,
         stdin=slave, stdout=slave, stderr=slave,
     )
     os.close(slave)
@@ -40,6 +41,10 @@ def test_opentui_palette_and_ipc(tmp_path):
 
     try:
         read_until(b"0.1.0")
+        if entrypoint == "local":
+            read_until(b"AI locale")
+            os.write(master, b"\x1b")
+            time.sleep(0.15)
         os.write(master, b"\x10")
         read_until(b"Find a command" if b"Instructions" in raw else b"Cerca un comando")
         os.write(master, b"\x1b")

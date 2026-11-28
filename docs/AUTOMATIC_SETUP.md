@@ -1,5 +1,7 @@
 # Automatic setup
 
-Use `openpilot doctor` to check the installed tooling and `openpilot hardware` for CPU, available memory, disk and detected commands. Neither command downloads models.
+Use `openpilot doctor` to check tooling and `openpilot hardware` for CPU, available memory, disk space and detected commands.
 
-The source installer prepares a private virtual environment and installs the selected extras after displaying the plan. Install or start Ollama separately, then select a model with `openpilot config --provider ollama --model MODEL --test`. The model manager previews registry size and license information before an authorized pull. If an installation fails, rerun the selected profile to repair it. [Installation](INSTALLATION.md) · [Local models](LOCAL_MODELS.md)
+The source installer creates a private Python environment and installs the selected extras after displaying the plan. Use `openpilot repair --profile full --apply` to repeat that setup for the full profile.
+
+Run `openpilot local` for Ollama. The setup menu detects running local servers and installed executables. On macOS 14 and later it can download, verify and start Ollama after confirmation. The same menu lets you choose an installed model or approve downloading one from the public library. [Source installation](INSTALLATION.md) · [Local models](LOCAL_MODELS.md)

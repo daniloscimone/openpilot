@@ -1,7 +1,5 @@
-# Frontends
+# Interface architecture
 
-PySide6 keeps native workspace, approvals, database tables and attachments. When the Vite bundle and Qt WebEngine are present, the Home uses a local React view. The bridge accepts only predefined view actions, validates user input and blocks remote navigation and requests. If the web dependencies are absent, the desktop app opens its native Home and statistics.
+OpenTUI owns task input, settings, approvals, session history and dashboards. It reads actual worker events through local JSON-RPC.
 
-OpenTUI uses native terminal renderables for Pilot Core, commands, scrollback, PTY output and statistics. Both frontends consume `dashboard.stats` and `agent.visual` from the Python service.
-
-The Bklit sparkline geometry and Kokonut status icon are MIT licensed. Originkit Vector Wordmark was reviewed for its construction-line treatment. OpenPilot uses original motion code with the supplied logo because Originkit restricts redistributing its components. [Originkit Vector Wordmark](https://www.originkit.dev/components/vector-wordmark) · [Originkit terms reference](https://www.originkit.dev/docs/account-billing)
+On request, the worker opens a separate Qt process for an attachment preview or an authorized screen capture. The worker sends normalized PNG bytes or extracted text through an anonymous pipe. The window displays a snapshot and closes when the terminal session ends. Install the `preview` extra to enable it.

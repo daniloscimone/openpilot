@@ -1,6 +1,6 @@
 # Multimodal attachments
 
-Use `/attach <path>` in OpenTUI. The desktop Allegati tab accepts file selection, file drops and images from the clipboard. Add up to six files per session. Use `/images` to see IDs, `/preview <id>` to open a thumbnail or extracted text, and `/detach <id>` to remove a file.
+Use `/attach <path>` in OpenTUI. Add up to six files per session. Use `/images` to see IDs, `/preview <id>` to open a thumbnail or extracted text, and `/detach <id>` to remove a file.
 
 Before asking about pixels, configure a vision model and pass a synthetic color probe with `/model test vision` or `/vision <profile>`. The planner analyzes normalized visuals through that model, then feeds the observations into the reasoning task. It uses authorized loopback models without cloud transfer. For cloud vision, explicitly grant cloud context after attaching the files.
 

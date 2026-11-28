@@ -1,6 +1,17 @@
 # Progress
 
+## 2026-11-28 · Terminal setup and preview windows
+
+OpenTUI is the primary interface. The standalone GUI and macOS bundle build were removed. The optional Qt process opens read-only previews for authorized captures and attachments.
+
+- Passed 38 Python tests and three Bun tests on macOS arm64. The Python suite exercised Chromium, a real OpenTUI PTY and both image and text previews with Qt offscreen. Ruff, Oxlint, TypeScript, `pip check` and the Python wheel build passed.
+- Queried the live Ollama library and registry for Qwen 3.5 variants and model size. In a temporary data directory, installed from the cached official Ollama 0.40.19 archive, checked the pinned digest and started the real server on loopback.
+- Selected `qwen2.5:0.5b` using the OpenTUI menu with cached weights. The worker saved Local Only routing, a direct inference probe confirmed working structured output and exiting the TUI stopped the managed server.
+- Automated tests cover rejecting an altered archive, missing download approval, a failed model download and selecting a remote or embedding-only model. The integration run reused the archive and weights. A fresh model download and Intel macOS still need live verification.
+
 ## 2026-11-28 · Development preview
+
+The results below describe the earlier preview, before the standalone GUI was removed.
 
 The working directory started with an untracked brief and an empty local Git history. The public repository contained one README commit on `main`. The local branch preserves that history. The private brief is ignored.
 

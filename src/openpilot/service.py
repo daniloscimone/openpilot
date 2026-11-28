@@ -21,12 +21,14 @@ from .diagnostics import doctor
 from .files.attachments import Attachments, read_attachment
 from .files.registry import INPUT_LIMIT, Registry
 from .hardware import hardware, resource_policy, toolchains
-from .local_models import pull, registry_plan, remove
+from .local_models import library_tags, pull, registry_plan, remove
 from .mcp_client import McpClient, McpStore, ServerConfig
 from .model_router import ModelRouter
 from .models import Decision, Kind, Level, Mode, Scope, State
+from .ollama_runtime import MANAGED_ENDPOINT, SYSTEM_ENDPOINT, OllamaRuntime
 from .permissions import Permissions, Rule
 from .planner import Planner
+from .preview import PreviewWindow
 from .privacy import safe_text
 from .providers import Provider, set_credential
 from .pty_terminal import ManualPty
@@ -58,6 +60,8 @@ class Service:
         self.emergency: asyncio.Task | None = None
         self.pty = ManualPty(emit)
         self.attachments = Attachments()
+        self.ollama = OllamaRuntime(home(), emit)
+        self.preview = PreviewWindow()
         self.database: SQLiteReader | None = None
         self.playground: DatabasePlayground | None = None
 
@@ -90,6 +94,8 @@ class Service:
     async def close(self) -> None:
         await self.stop()
         await self.pty.close()
+        await self.preview.close()
+        await self.ollama.close()
         if self.playground:
             self.playground.close()
         if self.emergency:
@@ -202,6 +208,9 @@ class Service:
             images=any(item.preview.image for item in router.context.attachments),
         )
         config, vision = route.primary, route.vision
+        for selected_model in (config, vision, route.verification):
+            if selected_model:
+                await self.ensure_model_server(selected_model)
         limits = await asyncio.to_thread(lambda: resource_policy(self.settings.resource_profile, hardware()))
         ident = previous or self.db.create(safe_text(objective, 12000), self.scope, config.provider, config.model)
         self.selected = ident
@@ -250,6 +259,17 @@ class Service:
     def revoke_cloud_context(self):
         self.scope = self.scope.model_copy(update={"cloud_context": False})
         self.plan = None
+
+    async def ensure_model_server(self, config: ProviderConfig) -> None:
+        if config.provider == "ollama" and config.base_url == MANAGED_ENDPOINT:
+            await self.ollama.ensure()
+
+    async def local_config(self, endpoint: str, model: str = "") -> ProviderConfig:
+        if endpoint not in (SYSTEM_ENDPOINT, MANAGED_ENDPOINT):
+            raise PermissionError("Choose an Ollama server from the local setup menu.")
+        config = ProviderConfig(provider="ollama", model=model, endpoint=endpoint)
+        await self.ensure_model_server(config)
+        return config
 
     async def call(self, method: str, params: dict):
         if method == "database.cancel":
@@ -422,6 +442,16 @@ class Service:
                     return await asyncio.to_thread(self.database.schema)
                 return await asyncio.to_thread(self.database.query, params["sql"],
                                                explain=method == "database.explain", limit=params.get("limit", 100))
+            case "preview.open":
+                if params.get("source") == "screen":
+                    payload = await self._call("context.screen", {})
+                    if not payload.get("png"):
+                        raise PermissionError("Select an authorized capture source.")
+                    await self.preview.show(name="Screen", png=payload["png"])
+                else:
+                    item = self.attachments.inspect(params["id"])
+                    await self.preview.show(name=item["name"], png=item["png"], text=item["text"])
+                return {"opened": True}
             case "context.get" | "context.screen":
                 if self.busy and self.agent:
                     snap = self.agent.router.context.last_snapshot
@@ -542,11 +572,56 @@ class Service:
                 save_settings(updated)
                 self.settings = updated
                 return self.status()
+            case "local.status":
+                return await self.ollama.status()
+            case "local.install.plan":
+                return self.ollama.plan()
+            case "local.install":
+                self.idle()
+                await self.ollama.install(params["version"])
+                return {"endpoint": MANAGED_ENDPOINT}
+            case "local.start":
+                self.idle()
+                await self.ollama.ensure()
+                return {"endpoint": MANAGED_ENDPOINT}
+            case "local.catalog":
+                return await library_tags(params["family"])
+            case "local.models":
+                config = await self.local_config(params["endpoint"])
+                return [tag for tag in await Provider(config).models()
+                        if not tag.casefold().endswith((":cloud", "-cloud"))]
+            case "local.select" | "local.pull":
+                self.idle()
+                tag = params["model"]
+                if tag.casefold().endswith((":cloud", "-cloud")):
+                    raise PermissionError("Choose model weights installed on this computer.")
+                if method == "local.pull" and params.get("confirm") != tag:
+                    raise PermissionError("Confirm the exact model tag.")
+                config = await self.local_config(params["endpoint"], tag)
+                provider = Provider(config)
+                if tag not in await provider.models():
+                    if method == "local.select":
+                        raise RuntimeError("Choose a model from the installed list.")
+                    await pull(config, tag, self.emit)
+                info = await provider.installed_model()
+                if info.get("remote"):
+                    raise PermissionError("Choose model weights installed on this computer.")
+                if "completion" not in info["reported_capabilities"]:
+                    raise RuntimeError("Choose a local model that supports chat completion.")
+                previous = self.settings.reasoning
+                if previous.provider == "ollama" and previous.base_url == config.base_url and previous.model == tag:
+                    config = previous
+                updated = self.settings.model_copy(update={"reasoning": config, "routing_policy": "local-only"})
+                save_settings(updated)
+                self.settings = updated
+                self.plan = None
+                return {"model": tag, "endpoint": config.base_url}
             case "provider.models":
                 field = "vision" if params.get("vision") else "reasoning"
                 config = getattr(self.settings, field)
                 if not config:
                     raise ValueError("Configure a provider first.")
+                await self.ensure_model_server(config)
                 return await Provider(config).models()
             case "model.install.plan":
                 return await registry_plan(params["model"])
@@ -555,10 +630,12 @@ class Service:
                 tag = params["model"]
                 if tag != params.get("confirm"):
                     raise PermissionError("Confirm the exact model tag.")
+                await self.ensure_model_server(self.settings.reasoning)
                 if method == "model.install":
                     return await pull(self.settings.reasoning, tag, self.emit)
                 return await remove(self.settings.reasoning, tag)
             case "provider.info":
+                await self.ensure_model_server(self.settings.reasoning)
                 return await Provider(self.settings.reasoning).installed_model()
             case "provider.benchmark":
                 self.idle()
@@ -566,6 +643,7 @@ class Service:
                 provider = Provider(self.settings.reasoning)
                 if not provider.config.local:
                     raise PermissionError("This baseline benchmark is for a configured local model.")
+                await self.ensure_model_server(provider.config)
                 samples = []
                 for _ in range(runs):
                     started = time.monotonic()
@@ -588,6 +666,7 @@ class Service:
                     buffer = io.BytesIO()
                     Image.new("RGB", (64, 64), answer).save(buffer, format="PNG")
                     image = buffer.getvalue()
+                await self.ensure_model_server(config)
                 result = await Provider(config).probe(image, answer)
                 if image:
                     tested = config.model_copy(update={"vision_verified": result["vision"]})

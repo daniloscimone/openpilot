@@ -1,4 +1,5 @@
 import re
+from html.parser import HTMLParser
 
 import httpx
 
@@ -12,7 +13,7 @@ REGISTRY = "https://registry.ollama.ai"
 
 def model_tag(tag: str) -> tuple[str, str]:
     if not TAG.fullmatch(tag):
-        raise ValueError("Use an official Ollama library name with a tag, such as qwen2.5:0.5b.")
+        raise RuntimeError("Use an official Ollama library name with a tag, such as qwen2.5:0.5b.")
     return tuple(tag.split(":", 1))
 
 
@@ -26,6 +27,8 @@ async def registry_plan(tag: str) -> dict:
         raise RuntimeError(f"Ollama Registry returned HTTP {response.status_code}.")
     data = response.json()
     layers = data.get("layers") or []
+    if not any(layer.get("mediaType") == "application/vnd.ollama.image.model" for layer in layers):
+        raise RuntimeError("Choose a tag with model weights for local execution.")
     size = sum(entry["size"] for entry in layers if type(entry.get("size")) is int and entry["size"] >= 0)
     if not size:
         raise RuntimeError("Ollama Registry returned no download sizes.")
@@ -77,3 +80,33 @@ async def remove(config: ProviderConfig, tag: str) -> dict:
     if response.status_code != 200:
         raise RuntimeError(f"Ollama could not remove the model (HTTP {response.status_code}).")
     return {"model": tag, "status": "removed"}
+
+
+async def library_tags(family: str) -> list[str]:
+    model_tag(f"{family}:latest")
+
+    class TagLinks(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.tags: dict[str, None] = {}
+
+        def handle_starttag(self, tag, attrs):
+            if tag != "a":
+                return
+            href = dict(attrs).get("href") or ""
+            candidate = href.removeprefix("/library/")
+            if href.startswith(f"/library/{family}:") and TAG.fullmatch(candidate):
+                if not candidate.lower().endswith(":cloud") and not candidate.lower().endswith("-cloud"):
+                    self.tags[candidate] = None
+
+    async with httpx.AsyncClient(timeout=10, trust_env=False, follow_redirects=False) as client:
+        response = await client.get(f"https://ollama.com/library/{family}/tags")
+    if response.status_code == 404:
+        raise LookupError("Model family not found in the Ollama library.")
+    if response.status_code != 200:
+        raise RuntimeError(f"Ollama Library returned HTTP {response.status_code}.")
+    links = TagLinks()
+    links.feed(response.text)
+    if not links.tags:
+        raise RuntimeError("The Ollama library did not list any local tags for this family.")
+    return list(links.tags)[:16]

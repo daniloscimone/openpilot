@@ -7,14 +7,14 @@ python3.12 scripts/install.py --profile full
 python3.12 scripts/install.py --profile full --apply
 ```
 
-The first command prints dependency pins, the target environment and source locations. The second asks for one confirmation. You need Python 3.12 and Bun 1.4.5 on PATH. The desktop web build also uses a Node version supported by Vite.
+The first command prints dependency pins, the target environment and source locations. The second asks for one confirmation. You need Python 3.12 and Bun 1.4.5 on PATH.
 
 | Profile | Included |
 | --- | --- |
 | Lightweight | Python agent, CLI, OpenTUI, scoped filesystem and terminal |
-| Full | Lightweight plus browser, desktop, Qt WebEngine home and media decoders |
-| Developer | Full plus tests, lint and macOS packaging tools |
-| Cloud-only | Browser, desktop, media and OpenTUI, with no local model prerequisite |
+| Full | Lightweight plus browser, macOS computer control, optional Qt previews and media decoders |
+| Developer | Full plus tests, lint and dependency audit |
+| Cloud-only | Browser, macOS computer control, optional Qt previews, media and OpenTUI |
 
 `openpilot repair --profile full --apply` reuses the chosen source profile. `openpilot uninstall --profile full` asks before removing its managed virtual environment. Preferences, model files and browser data stay separate. `openpilot update` checks official GitHub Releases and reports the latest published tag.
 

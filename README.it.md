@@ -4,13 +4,11 @@
 
 **Your computer. Your agent.**
 
-openpilot. è un agente open source che osserva il contesto autorizzato e usa il computer per eseguire istruzioni in linguaggio naturale. L’interfaccia terminale OpenTUI e quella grafica PySide6 usano lo stesso motore Python.
+openpilot. è un agente open source che osserva il contesto autorizzato e usa il computer per eseguire istruzioni in linguaggio naturale. Si usa nel terminale con OpenTUI. Una finestra separata si apre su richiesta per mostrare un’anteprima.
 
 [English](README.md) · [Installazione](docs/INSTALL.md) · [Comandi](docs/COMMANDS.md) · [Permessi](docs/PERMISSIONS.md) · [Stato dei test](docs/PROGRESS.md)
 
 ![Schermata iniziale di OpenTUI](docs/images/tui.png)
-
-[Schermata dell’area di lavoro PySide6](docs/images/desktop.png)
 
 Il codice è open source e i dati restano in locale per impostazione predefinita. L'app non richiede un account o un abbonamento. I provider cloud opzionali usano le tue chiavi e applicano le proprie tariffe.
 
@@ -30,21 +28,19 @@ La TUI offre una palette, un pannello del contesto, la cronologia e l’output d
 - **File e visione** · Allega immagini o documenti, ispeziona un’anteprima, confronta immagini normalizzate e passa i pixel a un modello visivo verificato. [Formati](docs/FILE_FORMATS.md)
 - **Database** · Connetti un file SQLite o avvia il playground. Esamina lo schema, esegui query in sola lettura e leggi il piano. [Database](docs/DATABASES.md)
 - **Modelli** · Configura più profili, scegli un criterio locale o cloud e assegna modelli diversi al ragionamento, alla visione e alla verifica. [Routing](docs/MODEL_ROUTER.md)
-- **Interfacce** · Pilot Core e i grafici usano gli eventi e i dati reali del worker. Le animazioni si possono disattivare. [Interfacce](docs/UI_ARCHITECTURE.md)
+- **Interfaccia** · Pilot Core e i grafici usano gli eventi e i dati reali del worker. Le animazioni si possono disattivare. [Interfacce](docs/UI_ARCHITECTURE.md)
 
 ## Installazione
 
-Usa Python 3.12, Bun 1.4.5 e Node 22.12+ per compilare la Home desktop. L’installer da sorgente prepara un ambiente privato. [Profili di installazione](docs/INSTALLATION.md)
+Usa Python 3.12 e Bun 1.4.5. L’installer da sorgente prepara un ambiente privato. [Profili di installazione](docs/INSTALLATION.md)
 
 ```sh
 git clone https://github.com/daniloscimone/openpilot.git
 cd openpilot
 python3.12 -m venv .venv
 source .venv/bin/activate
-python -m pip install -e '.[browser,desktop,desktop-web,media]'
+python -m pip install -e '.[browser,computer,preview,media]'
 bun install --cwd apps/tui --frozen-lockfile
-bun install --cwd apps/desktop --frozen-lockfile
-bun run --cwd apps/desktop build
 python -m playwright install chromium
 openpilot doctor
 openpilot
@@ -52,12 +48,7 @@ openpilot
 
 ## Primo utilizzo
 
-Per usare Ollama, avvia la tua installazione e scegli un modello già disponibile.
-
-```sh
-openpilot models
-openpilot config --provider ollama --model YOUR_MODEL --test
-```
+Avvia `openpilot local` oppure digita `/local` nella TUI. Su macOS 14 o successivo il menu può installare e avviare Ollama. Se Ollama è già in esecuzione, selezionalo. Scegli un modello installato o digita il nome di una famiglia, per esempio `qwen3.5`, per vedere le versioni disponibili. Dopo la tua conferma, il modello viene scaricato e attivato. [Modelli locali](docs/LOCAL_MODELS.md)
 
 Per un provider cloud, usa `/provider <provider> <model>` nella TUI oppure aggiungi `--key` a `openpilot config`. La chiave resta nel portachiavi. Usa `/permissions cloud` per autorizzare l’invio del contesto. Nella CLI usa `--allow-cloud-context`.
 
@@ -71,12 +62,12 @@ openpilot run --mode browser --browser-url http://127.0.0.1:8000 \
 
 Nella TUI usa `/browser http://127.0.0.1:8000` e invia l’istruzione con `Ctrl+Enter`. Apri la palette con `Ctrl+P`. Per leggere immagini con un modello compatibile, usa prima `/model test vision`.
 
-Avvia `openpilot desktop` per l’interfaccia grafica. Usa `/workspace` e `/mode coding` per lavorare sui file. La [guida ai comandi](docs/COMMANDS.md) descrive il terminale, i checkpoint e la ripresa delle sessioni.
+Usa `/preview screen` per vedere una cattura autorizzata in una finestra o `/preview <allegato>` per aprire l’anteprima di un file allegato. Usa `/workspace` e `/mode coding` per lavorare sui file. La [guida ai comandi](docs/COMMANDS.md) descrive il terminale, i checkpoint e la ripresa delle sessioni.
 
 ## Permessi, dati e sviluppo
 
-Il worker convalida ogni azione e chiede conferma per gli invii definitivi. Full Access richiede conferma esplicita e vale per la sessione. Usa `Ctrl+C`, Stop nella GUI o `Cmd+Option+Shift+Esc` su macOS per interrompere l’agente. Dopo l’approvazione, i comandi di test usano i permessi del tuo utente.
+Il worker convalida ogni azione e chiede conferma per gli invii definitivi. Full Access richiede conferma esplicita e vale per la sessione. Usa `Ctrl+C` o `Cmd+Option+Shift+Esc` su macOS per interrompere l’agente. Dopo l’approvazione, i comandi di test usano i permessi del tuo utente.
 
 Il programma salva la cronologia sul computer e mantiene gli screenshot solo durante l’uso. Consulta [Architettura](docs/ARCHITECTURE.md), [Sicurezza](docs/SECURITY.md), [Contribuire](CONTRIBUTING.md) e [Roadmap](docs/ROADMAP.md).
 
-OpenPilot usa [OpenTUI](https://github.com/anomalyco/opentui), [Playwright](https://github.com/microsoft/playwright), [PyAutoGUI](https://github.com/asweigart/pyautogui) e, se configurato, [Ollama](https://github.com/ollama/ollama). [Licenza Apache 2.0](LICENSE) · [Attribuzioni](THIRD_PARTY_NOTICES.md)
+openpilot. usa [OpenTUI](https://github.com/anomalyco/opentui), [Playwright](https://github.com/microsoft/playwright), [PyAutoGUI](https://github.com/asweigart/pyautogui) e, se configurato, [Ollama](https://github.com/ollama/ollama). [Licenza Apache 2.0](LICENSE) · [Attribuzioni](THIRD_PARTY_NOTICES.md)

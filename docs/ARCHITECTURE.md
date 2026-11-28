@@ -1,6 +1,6 @@
 # Architecture
 
-The Service owns the task, granted scope and persistent session. OpenTUI and PySide6 launch the worker as a child process using versioned JSON-RPC over anonymous pipes. The CLI calls the same service directly. See the [protocol reference](../packages/protocol/README.md).
+The Service owns the task, granted scope and persistent session. OpenTUI launches the worker as a child process using versioned JSON-RPC over anonymous pipes. The CLI calls the same service directly. See the [protocol reference](../packages/protocol/README.md).
 
 The Python modules separate context capture, planning, permission decisions, routing, execution, verification and storage. Provider requests receive the user objective separately from observations and recent tool results. Model replies are parsed as Pydantic actions, with a fixed vocabulary and bounded inputs.
 
