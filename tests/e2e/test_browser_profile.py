@@ -5,7 +5,11 @@ import pytest
 from playwright.async_api import Error as PlaywrightError
 
 from openpilot.browser import Browser
+from openpilot.context import ContextEngine
+from openpilot.models import Action, Kind, Level, Scope
+from openpilot.router import Router
 from openpilot.service import Service
+from openpilot.terminal import Terminal
 
 
 async def serve_page(reader, writer):
@@ -94,3 +98,34 @@ async def test_natural_browser_request_without_a_provider(tmp_path, monkeypatch)
             assert service.agent is None
         finally:
             await service.close()
+
+
+@pytest.mark.browser
+async def test_full_access_submits_a_same_origin_form():
+    async def respond(reader, writer):
+        try:
+            request = await reader.readuntil(b"\r\n\r\n")
+            body = (b"<p>Saved</p>" if request.startswith(b"POST /save ") else
+                    b'<form method="post" action="/save"><button>Submit</button></form>')
+            writer.write(b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\n\r\n" + body)
+            await writer.drain()
+        finally:
+            writer.close()
+
+    server = await asyncio.start_server(respond, "127.0.0.1", 0)
+    url = f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}/"
+    browser = Browser(url, headless=True)
+    scope = Scope(level=Level.FULL_ACCESS, browser_url=url)
+    context = ContextEngine(scope, browser, None, None)
+    router = Router(context, Terminal(lambda *_: None))
+    async with server:
+        try:
+            await start(browser)
+            submit = next(element for element in (await context.capture()).elements if element.name == "Submit")
+            assert submit.risk
+            action = Action(kind=Kind.CLICK, target={"element": submit.ref},
+                            reason="Submit fixture", expected={"kind": "text", "value": "Saved"})
+            assert (await router.execute(action, router.route(action), approved=False)).ok
+            assert "Saved" in (await context.capture()).text
+        finally:
+            await browser.close()

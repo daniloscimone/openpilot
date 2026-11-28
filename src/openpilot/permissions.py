@@ -39,6 +39,8 @@ class Permissions:
     def decide(self, action: Action, context: ContextSnapshot, route: str) -> Decision:
         if not self.granted(action.kind, route):
             return Decision.DENY
+        if self.scope.level == Level.FULL_ACCESS:
+            return Decision.ALLOW
         if action.kind in CONTROL:
             return Decision.ALLOW
         if action.kind not in READ and self.scope.level == Level.READ_ONLY:
@@ -56,7 +58,7 @@ class Permissions:
             return Decision.ASK
         explicit = any(rule.decision == Decision.ALLOW and rule.tool in (action.kind, route)
                        for rule in self.rules)
-        if action.kind in {Kind.WRITE, Kind.MKDIR} and self.scope.level != Level.FULL_ACCESS and not explicit:
+        if action.kind in {Kind.WRITE, Kind.MKDIR} and not explicit:
             return Decision.ASK
         if route == "browser" and action.kind not in READ | {Kind.NAVIGATE, Kind.SWITCH_TAB, Kind.SCROLL}:
             ref = action.target.element if action.target else None

@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from .config import Settings
 from .models import Action, Decision, Kind, Level, Result, State
-from .permissions import CONTROL, READ, Permissions
+from .permissions import COMMANDS, CONTROL, READ, Permissions
 from .planner import Planner
 from .privacy import safe_text
 from .providers import provider_error
@@ -98,8 +98,13 @@ class Agent:
         )
 
     async def snapshot(self):
+        terminal = self.router.terminal.last_output
+        if self.router.full_access and any(
+            self.permissions.granted("terminal", kind) for kind in COMMANDS
+        ):
+            terminal = f"Working directory: {self.router.terminal_cwd}\n{terminal[-3000:]}"
         context = await self.router.context.capture(
-            self.router.terminal.last_output,
+            terminal,
             image=self.permissions.scope.preview or bool(
                 self.planner.vision and self.planner.vision.config.vision_verified),
         )
@@ -123,7 +128,8 @@ class Agent:
         kinds = self.router.available()
         if self.permissions.scope.level == Level.READ_ONLY:
             kinds = [kind for kind in kinds if kind in READ | CONTROL]
-        return [kind for kind in kinds if self.permissions.granted(kind)]
+        return [kind for kind in kinds if self.permissions.granted(kind)
+                and (kind not in COMMANDS or self.permissions.granted("terminal"))]
 
     async def _run(self, objective: str, planning_only: bool) -> State:
         attempts: set[str] = set()

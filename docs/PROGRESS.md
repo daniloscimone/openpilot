@@ -1,5 +1,11 @@
 # Progress
 
+## 0.1.4 · Full Access
+
+- Passed 69 Python tests on macOS arm64, including a real OpenTUI PTY, an agent subprocess writing outside its launch directory and a Chromium form submission to a loopback fixture. The terminal test used a scripted planner.
+- Passed five Bun tests, Ruff, TypeScript, Oxlint and `pip check`. Built the `0.1.4` wheel and verified `openpilot. 0.1.4` through the CLI.
+- Fixtures checked monitor bounds and display identity. macOS reported Screen Recording and Accessibility unavailable to the launcher, so physical desktop input was unverified. This run used no live model provider.
+
 ## 0.1.3 · Private repository verification
 
 - The 0.1.2 release and deployment succeeded. The pull request secret scan received HTTP 403 because its job lacked read access to the pull request. The secret-scanning job now requests that access.

@@ -53,6 +53,9 @@ def test_opentui_palette_and_ipc(tmp_path, entrypoint):
         time.sleep(0.1)
         os.write(master, b"/version\r")
         read_until(f"openpilot. {__version__}".encode())
+        os.write(master, b"/permissions FULL\r")
+        read_until(b"FULL ACCESS")
+        assert b"Type FULL ACCESS" not in raw
         os.write(master, b"\x03")
         read_until(b"Nessuna attivit")
         assert process.poll() is None

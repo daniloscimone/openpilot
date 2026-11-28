@@ -16,7 +16,7 @@ from .config import ProviderConfig, Settings, home, load_settings, save_settings
 from .context import ContextEngine
 from .custom_commands import catalog, render
 from .database import DatabasePlayground, SQLiteReader, adapter_registry, open_sqlite
-from .desktop import Desktop, emergency_pressed, monitors, windows
+from .desktop import Desktop, emergency_pressed, mac_permissions, monitors, windows
 from .diagnostics import doctor
 from .files.attachments import Attachments, read_attachment
 from .files.registry import INPUT_LIMIT, Registry
@@ -127,11 +127,11 @@ class Service:
         self.idle()
         if set(values) - set(Scope.model_fields):
             raise ValueError("Unknown scope property.")
-        if values.get("level") == Level.FULL_ACCESS:
-            raise PermissionError("Confirm Full Access for this session.")
         merged = {**self.scope.model_dump(), **values}
         targets = {"workspace", "window", "monitor", "browser_url", "mode"}
-        if merged["level"] == Level.FULL_ACCESS and any(k != "level" for k in values):
+        if values.get("level") == Level.FULL_ACCESS:
+            merged["auto_execute"] = True
+        elif merged["level"] == Level.FULL_ACCESS and values.get("auto_execute") is False:
             merged["level"] = Level.AUTO_APPROVE
         if "cloud_context" not in values and any(
             getattr(self.scope, key) != values[key] for key in targets & values.keys()
@@ -218,9 +218,14 @@ class Service:
                 if self.browser:
                     await self.browser.close()
                 self.browser = browser = candidate
-        if (scope.mode in {Mode.HYBRID, Mode.DESKTOP} and (scope.window is not None or scope.monitor is not None)
+        full_access = scope.level == Level.FULL_ACCESS
+        monitor = scope.monitor
+        if (full_access and scope.mode == Mode.DESKTOP and scope.window is None and monitor is None
+                and self.settings.screen_context and mac_permissions()["screen"]):
+            monitor = 0
+        if (scope.mode in {Mode.HYBRID, Mode.DESKTOP} and (scope.window is not None or monitor is not None)
                 and policy.granted("desktop", Kind.SCREENSHOT)):
-            desktop = Desktop(scope.window, scope.monitor)
+            desktop = Desktop(scope.window, monitor, full_access=full_access)
             if scope.window is not None:
                 item = desktop.target()
                 if self.scope_pid != item["pid"]:
@@ -260,6 +265,7 @@ class Service:
         planner = Planner(Provider(config, runtime=limits), Provider(vision, runtime=limits) if vision else None,
                           skill=skill.instructions[:8000] if skill else "", custom=custom,
                           attachments=router.context.attachments,
+                          full_access=router.full_access,
                           verifier=Provider(route.verification, runtime=limits) if route.verification else None)
         self.emit("model.routed", {"policy": route.policy, "role": route.role, "model": config.model,
                                    "provider": config.provider, "vision": vision.model if vision else None,
@@ -377,9 +383,7 @@ class Service:
                     return {"challenge": self.full_challenge, "scope": self.scope.model_dump(mode="json")}
                 if not self.full_challenge or token != self.full_challenge or params.get("confirmation") != "FULL ACCESS":
                     raise PermissionError("Full Access confirmation is invalid.")
-                self.full_challenge = None
-                self.scope = self.scope.model_copy(update={"level": Level.FULL_ACCESS})
-                return self.status()
+                return self.change_scope({"level": Level.FULL_ACCESS})
             case "scope.rule":
                 self.idle()
                 tool = params["tool"]
@@ -766,6 +770,7 @@ class Service:
                 self.skill_name = None
                 self.attachments.items.clear()
                 self.disconnect_database()
+                self.full_challenge = None
                 if self.scope.level == Level.FULL_ACCESS:
                     self.scope = self.scope.model_copy(update={"level": Level.AUTO_APPROVE})
                 return self.status()

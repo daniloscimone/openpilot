@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.4 development preview
+
+- `/permissions full` activates Full Access for the session. The agent runs supported desktop and browser actions and terminal commands without per-action confirmation.
+- Terminal commands in Full Access run with the current OS user's permissions. Desktop mode can control a monitor when macOS grants Screen Recording and Accessibility.
+
 ## 0.1.3 development preview
 
 - Allowed the secret-scanning workflow to read pull request commits in private repositories.

@@ -16,6 +16,8 @@ async def test_real_ipc_pipe(tmp_path):
     for ident, method, params in [
         (1, "system.hello", {}), (2, "scope.set", {"workspace": str(tmp_path)}),
         (3, "context.get", {}),
+        (4, "scope.set", {"level": "full"}), (5, "scope.set", {"mode": "desktop"}),
+        (6, "tools.list", {}), (7, "scope.revoke", {}),
     ]:
         worker.stdin.write((json.dumps({
             "version": 1, "jsonrpc": "2.0", "id": ident, "method": method, "params": params,
@@ -24,7 +26,15 @@ async def test_real_ipc_pipe(tmp_path):
         raw = await asyncio.wait_for(worker.stdout.readline(), 5)
         result = json.loads(raw)
         assert result["id"] == ident and "result" in result, result
-    assert "workspace" in result["result"]["sources"]
+        if ident == 3:
+            assert "workspace" in result["result"]["sources"]
+        if ident in (4, 5):
+            assert result["result"]["scope"]["level"] == "full"
+        if ident == 6:
+            assert "terminal.execute" in result["result"]
+            assert "request_confirmation" not in result["result"]
+        if ident == 7:
+            assert result["result"]["scope"]["level"] == "readonly"
     worker.stdin.close()
     assert await asyncio.wait_for(worker.wait(), 5) == 0
 

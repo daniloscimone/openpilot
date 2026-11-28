@@ -158,9 +158,7 @@ async def execute(args) -> int:
         else:
             scope = {"mode": args.mode, "workspace": str(args.workspace.expanduser().resolve()) if args.workspace else None,
                      "window": args.window, "monitor": args.monitor, "browser_url": args.browser_url,
-                     "cloud_context": False, "auto_execute": args.auto}
-            if args.permissions != Level.FULL_ACCESS:
-                scope["level"] = args.permissions
+                     "cloud_context": False, "auto_execute": args.auto, "level": args.permissions}
             await service.call("scope.set", scope)
             if args.database:
                 await service.call("database.connect", {"path": str(args.database.expanduser().absolute())})
@@ -168,13 +166,6 @@ async def execute(args) -> int:
                 await service.call("attachments.add", {"path": str(attachment.expanduser().absolute())})
             if args.allow_cloud_context:
                 await service.call("scope.set", {"cloud_context": True})
-            if args.permissions == Level.FULL_ACCESS:
-                if not sys.stdin.isatty():
-                    raise PermissionError("Full Access requires an interactive terminal.")
-                challenge = await service.call("scope.full", {})
-                output(challenge["scope"])
-                answer = input("Type FULL ACCESS to grant it for this session: ")
-                await service.call("scope.full", {"challenge": challenge["challenge"], "confirmation": answer})
             if args.command == "resume":
                 items = service.db.list() if not args.id else []
                 ident = args.id or (items[0]["id"] if items else None)

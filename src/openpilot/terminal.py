@@ -20,12 +20,16 @@ class Command:
     argv: tuple[str, ...]
     cwd: Path
     side_effects: str
+    inherit_environment: bool = False
 
     def describe(self) -> dict:
         return {"argv": self.argv, "cwd": str(self.cwd), "effects": self.side_effects}
 
 
-def command_for(action: Action, root: Path) -> Command:
+def command_for(action: Action, root: Path, *, full_access: bool = False) -> Command:
+    if action.kind == Kind.TERMINAL and full_access:
+        return Command(action.argv, root.resolve(strict=True),
+                       "Runs with the current OS user's access.", inherit_environment=True)
     git = (GIT, "--no-pager", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
            "-c", "core.untrackedCache=false")
     commands = {
@@ -86,7 +90,8 @@ class Terminal:
             "GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0", "GIT_CEILING_DIRECTORIES": str(command.cwd.parent),
         }
         process = await asyncio.create_subprocess_exec(
-            *command.argv, cwd=command.cwd, env=env, stdin=asyncio.subprocess.DEVNULL,
+            *command.argv, cwd=command.cwd, env=None if command.inherit_environment else env,
+            stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
             start_new_session=(os.name == "posix"), limit=16384,
         )

@@ -68,7 +68,7 @@ Usa `/preview screen` per vedere una cattura autorizzata in una finestra o `/pre
 
 ## Permessi, dati e sviluppo
 
-Il worker convalida ogni azione e chiede conferma per gli invii definitivi. Full Access richiede conferma esplicita e vale per la sessione. Usa `Ctrl+C` o `Cmd+Option+Shift+Esc` su macOS per interrompere l’agente. Dopo l’approvazione, i comandi di test usano i permessi del tuo utente.
+Digita `/permissions full` per attivare Full Access per la sessione. L’agente esegue le azioni supportate senza chiedere conferma e i comandi del terminale usano i permessi del tuo account di sistema. Usa `Ctrl+C` o `Cmd+Option+Shift+Esc` su macOS per interrompere l’agente.
 
 Il programma salva la cronologia sul computer e mantiene gli screenshot solo durante l’uso. Consulta [Architettura](docs/ARCHITECTURE.md), [Sicurezza](docs/SECURITY.md), [Contribuire](CONTRIBUTING.md) e [Roadmap](docs/ROADMAP.md).
 

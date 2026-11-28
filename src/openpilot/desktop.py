@@ -90,10 +90,12 @@ def ocr(image: bytes) -> str:
 
 
 class Desktop:
-    def __init__(self, window: int | None, monitor: int | None):
+    def __init__(self, window: int | None, monitor: int | None, *, full_access: bool = False):
         self.window = window
         self.monitor = monitor
+        self.can_control = window is not None or (full_access and monitor is not None)
         self.identity: tuple[int, str] | None = None
+        self.display: int | None = None
         self.bounds: dict | None = None
         self.ax_elements: dict = {}
 
@@ -107,7 +109,28 @@ class Desktop:
         self.identity = identity
         return item
 
+    def display_target(self) -> dict:
+        target = next((item for item in monitors() if item["id"] == self.monitor), None)
+        if target is None or (self.display is not None and self.display != target["display"]):
+            raise PermissionError("The selected monitor is unavailable. Select it again.")
+        return target
+
+    @staticmethod
+    def display_bounds(target: dict) -> dict:
+        return dict(zip(("X", "Y", "Width", "Height"),
+                        (target[key] for key in ("x", "y", "width", "height")), strict=True))
+
     def active(self, point: tuple[int, int] | None = None) -> dict:
+        if self.window is None and self.can_control:
+            bounds = self.display_bounds(self.display_target())
+            if bounds != self.bounds:
+                raise PermissionError("Monitor geometry changed. Observe it again.")
+            if point is not None:
+                x, y = point
+                if not (bounds["X"] <= x < bounds["X"] + bounds["Width"] and
+                        bounds["Y"] <= y < bounds["Y"] + bounds["Height"]):
+                    raise PermissionError("The point is outside the authorized monitor.")
+            return {"bounds": bounds}
         from AppKit import NSWorkspace
 
         target = self.target()
@@ -140,8 +163,9 @@ class Desktop:
             self.bounds = item["bounds"]
             options.extend(["-o", "-l", str(self.window)])
         else:
-            if self.monitor is None or self.monitor >= len(monitors()):
-                raise PermissionError("Select an authorized monitor or window.")
+            target = self.display_target()
+            self.display = target["display"]
+            self.bounds = self.display_bounds(target)
             options.extend(["-D", str(self.monitor + 1)])
         accessibility = self.accessibility(item) if item and mac_permissions()["accessibility"] else ()
         with tempfile.TemporaryDirectory(prefix="openpilot-capture-") as directory:
@@ -163,8 +187,8 @@ class Desktop:
             "window": self.window, "title": item.get("title", ""), "application": item.get("app", ""),
             "cursor": cursor(), "image": image, "text": await asyncio.to_thread(ocr, image),
             "elements": accessibility,
-            "window_bounds": tuple(int(item["bounds"][key]) for key in
-                                   ("X", "Y", "Width", "Height")) if item else None,
+            "window_bounds": tuple(int(self.bounds[key]) for key in
+                                   ("X", "Y", "Width", "Height")) if self.can_control else None,
         }
 
     @staticmethod

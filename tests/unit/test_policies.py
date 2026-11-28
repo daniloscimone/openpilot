@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 
+from openpilot.desktop import Desktop
 from openpilot.models import (
     Action,
     ContextSnapshot,
@@ -33,14 +34,44 @@ def test_model_cannot_invent_arguments():
         action(Kind.CLICK, target={"element": "E1"}, javascript="code")
 
 
-def test_submit_always_asks_and_checkbox_can_run():
-    permissions = Permissions(Scope(level=Level.FULL_ACCESS))
+def test_auto_asks_about_submissions_and_can_check_boxes():
+    permissions = Permissions(Scope())
     page = snapshot(Element(ref="e0", role="button", name="Invia", risk=True),
                     Element(ref="e1", role="checkbox", name="Option", checked=False))
     assert permissions.decide(action(Kind.CLICK, target={"element": "e0"}), page, "browser") == Decision.ASK
     assert permissions.decide(action(Kind.CHECK, target={"element": "e1"}), page, "browser") == Decision.ALLOW
     permissions.revoke()
     assert permissions.decide(action(Kind.CHECK, target={"element": "e1"}), page, "browser") == Decision.DENY
+
+
+@pytest.mark.parametrize(("route", "operation"), [
+    ("browser", action(Kind.CLICK, target={"element": "e0"}, risk="critical")),
+    ("desktop", action(Kind.HOTKEY, keys=("command", "s"))),
+    ("terminal", action(Kind.TEST)),
+    ("terminal", action(Kind.TERMINAL, argv=("printf", "hello"))),
+])
+def test_full_access_skips_action_confirmations(route, operation):
+    rules = (Rule("*", Decision.ASK),)
+    permissions = Permissions(Scope(level=Level.FULL_ACCESS), rules)
+    assert permissions.decide(operation, snapshot(), route) == Decision.ALLOW
+    permissions.revoke()
+    assert permissions.decide(operation, snapshot(), route) == Decision.DENY
+
+
+def test_full_access_monitor_bounds(monkeypatch):
+    target = {"id": 1, "display": 23, "x": -1000, "y": 20, "width": 1000, "height": 800}
+    monkeypatch.setattr("openpilot.desktop.monitors", lambda: [target])
+    assert not Desktop(None, 1).can_control
+    desktop = Desktop(None, 1, full_access=True)
+    desktop.display = desktop.display_target()["display"]
+    desktop.bounds = desktop.display_bounds(target)
+    assert desktop.can_control
+    assert desktop.point((0, 1)) == (-1000, 819)
+    with pytest.raises(PermissionError, match="outside"):
+        desktop.active((0, 21))
+    target["display"] = 24
+    with pytest.raises(PermissionError, match="unavailable"):
+        desktop.active()
 
 
 def test_deny_precedes_allow_and_readonly_rejects_writes():

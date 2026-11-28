@@ -516,6 +516,7 @@ command("auto", "Set automatic execution", "Agent", async value => {
 }, "on|off")
 command("permissions", "Inspect, grant or revoke scope", "Agent", async value => {
   if (!value) return prompt(t("Permessi", "Permissions"), pretty({ scope: status.scope, rules: status.rules }))
+  value = value.toLowerCase()
   if (value.startsWith("rule ")) {
     const [, tool, decision] = value.split(/\s+/)
     if (!tool || !decision) throw new Error("Usage: /permissions rule <tool> <allow|ask|deny|clear>")
@@ -523,13 +524,6 @@ command("permissions", "Inspect, grant or revoke scope", "Agent", async value =>
     return refresh()
   }
   if (value === "revoke") { await ipc.call("scope.revoke"); return refresh() }
-  if (value === "full") {
-    const data = await ipc.call<{ challenge: string; scope: unknown }>("scope.full")
-    return prompt("Full Access", `Type FULL ACCESS to apply it to this scope.\n${pretty(data.scope)}`, async confirmation => {
-      await ipc.call("scope.full", { confirmation, challenge: data.challenge })
-      await refresh()
-    })
-  }
   if (value === "cloud") {
     return prompt(t("Contesto cloud", "Cloud context"), t("Digita CLOUD per inviare il contesto autorizzato al modello.", "Type CLOUD to send authorized context to the model."), async value => {
       if (value === "CLOUD") await scope({ cloud_context: true })

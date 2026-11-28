@@ -102,7 +102,7 @@ The context engine collects visible browser controls, macOS captures and OCR, an
 
 ## Permissions and privacy
 
-openpilot. starts without an authorized target. Full Access needs typed confirmation and lasts for the session. Final submissions and opaque desktop actions go through the approval dialog. Press `Ctrl+C` in the TUI or use `Cmd+Option+Shift+Esc` on macOS to interrupt the agent. [Permission behavior and limits](docs/PERMISSIONS.md)
+openpilot. starts without an authorized target. `/permissions full` grants Full Access for the session. The agent runs supported actions without per-action approval, and terminal commands use your OS account's permissions. Press `Ctrl+C` in the TUI or use `Cmd+Option+Shift+Esc` on macOS to interrupt the agent. [Permission behavior and limits](docs/PERMISSIONS.md)
 
 The worker stores preferences and history locally and keeps screenshots transient. The app has no telemetry. After approval, terminal tests execute workspace code as the current OS user. The file-tool boundary does not sandbox subprocesses. [Security](docs/SECURITY.md)
 
