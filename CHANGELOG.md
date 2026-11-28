@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.2 development preview
+
+- Added Groq and xAI (Grok), with API configuration aliases for ChatGPT, Claude and Gemini.
+- Opened Chromium through Playwright from plain-text requests such as `Apri il browser` and `Visita example.org`. These requests work without a model.
+- Kept status and Stop available during browser startup. Bounded browser shutdown and provider requests, and made stalled or disconnected terminal requests return errors.
+- Included published prereleases in the update check.
+
 ## 0.1.1 development preview
 
 - Added a reusable browser profile. Open a site, sign in manually, then select the tab with `/browser tabs`.

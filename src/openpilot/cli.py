@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
+from .config import DEFAULT_ENDPOINTS, PROVIDER_ALIASES
 from .models import Level, Mode, State
 from .providers import provider_error
 from .service import Service
@@ -41,7 +42,7 @@ def parser() -> argparse.ArgumentParser:
     sql.add_argument("--sql")
     sql.add_argument("--explain", action="store_true")
     config = sub.add_parser("config")
-    config.add_argument("--provider", choices=("ollama", "openai", "anthropic", "gemini", "openrouter", "compatible"))
+    config.add_argument("--provider", type=str.casefold, choices=tuple(DEFAULT_ENDPOINTS) + tuple(PROVIDER_ALIASES))
     config.add_argument("--model")
     config.add_argument("--endpoint", default="")
     config.add_argument("--key", action="store_true", help="Read the API key from the terminal.")

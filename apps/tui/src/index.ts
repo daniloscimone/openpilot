@@ -72,6 +72,7 @@ let recentSessions = ""
 let permissionStatus = ""
 let draft = ""
 let closing = false
+let browserOpening = false
 
 const renderer = await createCliRenderer({ exitOnCtrlC: false, useMouse: true, backgroundColor: colors.bg })
 const syntax = SyntaxStyle.fromStyles({
@@ -197,7 +198,7 @@ function draw() {
       else if (renderer.width > 68 && !process.env.OPENPILOT_ASCII) scroll.add(new ASCIIFontRenderable(renderer, { text: "openpilot.", font: "tiny", color: colors.accent }))
       else text(scroll, "openpilot.", colors.accent)
       text(scroll, "Your computer. Your agent.")
-      text(scroll, t("\n/local per configurare Ollama e scegliere un modello.\n/browser o /workspace per autorizzare un ambiente.", "\nUse /local to set up Ollama and choose a model.\nUse /browser or /workspace to authorize a target."), colors.dim)
+      text(scroll, t("\nScrivi «Apri il browser» o «Visita example.org».\nUsa /local per Ollama o /provider per un’API.", "\nType “Open the browser” or “Visit example.org”.\nUse /local for Ollama or /provider for an API."), colors.dim)
     }
     conversation.forEach(item => text(scroll!, item))
     if (screen && !process.env.OPENPILOT_ASCII) scroll.add(new ImageRenderable(renderer, {
@@ -282,6 +283,11 @@ function transferProgress(line: string) {
 
 function notify(method: string, data: Record<string, unknown>) {
   switch (method) {
+    case "browser.state":
+      browserOpening = data.opening === true
+      if (browserOpening) transferProgress(t("Apertura del browser… · Ctrl+C per annullare", "Opening browser… · Ctrl+C to cancel"))
+      else updateStatus()
+      break
     case "local.progress":
       transferProgress(`Ollama · ${Math.round(Number(data.received) / Number(data.total) * 100)}%`)
       break
@@ -367,7 +373,7 @@ function notify(method: string, data: Record<string, unknown>) {
       updateTerminal(`\n[${data.timed_out ? "timeout" : "exit " + safe(data.exit_code)} · ${safe(data.duration)}s]\n`)
       break
     case "ipc.closed":
-      message(t("Connessione all’agente chiusa.", "Agent connection closed."))
+      if (!closing) message(t("Connessione all’agente chiusa. Riavvia pilot.", "Agent connection closed. Restart pilot."))
   }
 }
 
@@ -599,11 +605,11 @@ command("local", "Set up local AI", "Models", () => localSetup(ipc, prompt, mess
 command("provider", "Configure a provider", "Models", value => {
   const [provider, model, endpoint = ""] = value.split(/\s+/)
   if (!provider || !model) return prompt(t("Provider AI", "AI provider"),
-    "ollama · openai · openrouter · anthropic · gemini · compatible\n/provider <provider> <model> [endpoint]\n/connect · /models · /model test")
+    "ollama · openai (chatgpt) · anthropic (claude) · gemini\ngroq · xai (grok) · openrouter · compatible\n/provider <provider> <model> [endpoint]\n/models · /model test")
   const save = async (secret: string) => {
     await ipc.call("provider.set", { config: { provider, model, endpoint }, secret })
     await refresh()
-    message(t("Provider salvato.", "Provider saved."))
+    message(t("Provider salvato. Usa /model test per provare la connessione.", "Provider saved. Use /model test to check the connection."))
   }
   if (provider === "ollama" && !endpoint) return save("")
   prompt(t("Chiave API", "API key"), `${provider} · ${model}`, save, true)
@@ -791,9 +797,14 @@ for (const name of ["undo", "redo"]) {
   }, "[id]")
 }
 
-async function start(objective: string, method = "agent.start") {
-  await ipc.call(method, { objective })
+async function start(objective: string, method = "objective.submit") {
+  const result = await ipc.call<{ handled?: string; browser_warning?: string; continuation_error?: string }>(method, { objective })
   message(`› ${objective}`)
+  if (result.handled === "browser") {
+    context = {}
+    message(result.browser_warning || t("Browser aperto.", "Browser opened."))
+    if (result.continuation_error) message(result.continuation_error)
+  }
   await refresh()
 }
 function reportError(error: unknown) {
@@ -826,7 +837,7 @@ renderer.keyInput.on("keypress", key => {
   }
   if (key.ctrl && key.name === "c") {
     consume(key)
-    if (confirmation || status?.busy) interaction(ipc.call("agent.stop"))
+    if (confirmation || status?.busy || browserOpening) interaction(ipc.call("agent.stop"))
     else message(t("Nessuna attività in corso. Usa /exit per uscire.", "No task is running. Use /exit to quit."))
     return
   }

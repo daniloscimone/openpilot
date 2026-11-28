@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 
 from .models import Model
 
@@ -14,13 +14,16 @@ DEFAULT_ENDPOINTS = {
     "openai": "https://api.openai.com/v1",
     "compatible": "",
     "openrouter": "https://openrouter.ai/api/v1",
+    "groq": "https://api.groq.com/openai/v1",
+    "xai": "https://api.x.ai/v1",
     "anthropic": "https://api.anthropic.com/v1",
     "gemini": "https://generativelanguage.googleapis.com/v1beta",
 }
+PROVIDER_ALIASES = {"chatgpt": "openai", "claude": "anthropic", "grok": "xai", "google": "gemini"}
 
 
 class ProviderConfig(Model):
-    provider: Literal["ollama", "openai", "compatible", "openrouter", "anthropic", "gemini"] = "ollama"
+    provider: Literal["ollama", "openai", "compatible", "openrouter", "anthropic", "gemini", "groq", "xai"] = "ollama"
     model: str = Field(default="", max_length=160, pattern=r"^[\w./:@-]*$")
     endpoint: str = Field(default="", max_length=500)
     temperature: float = Field(default=0.1, ge=0, le=2)
@@ -28,6 +31,14 @@ class ProviderConfig(Model):
     timeout: float = Field(default=45, ge=1, le=180)
     vision_verified: bool = False
     credential_profile: str = Field(default="", max_length=31, pattern=r"^[a-z0-9-]*$")
+
+    @field_validator("provider", mode="before")
+    @classmethod
+    def provider_alias(cls, value):
+        if isinstance(value, str):
+            name = value.strip().casefold()
+            return PROVIDER_ALIASES.get(name, name)
+        return value
 
     @property
     def base_url(self) -> str:

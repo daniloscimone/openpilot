@@ -7,3 +7,5 @@ Start with `system.hello`. Read scope from `agent.status`, then set it with `sco
 For guided local setup, read `local.status`. After the user accepts `local.install.plan`, pass its release `version` to `local.install`. Use `local.models` with the selected loopback `endpoint` and `local.select` to activate an installed `model`. For a download, present `model.install.plan` first and pass the confirmed tag as `model` and `confirm` to `local.pull`. Progress arrives through `local.progress` and `model.download`.
 
 Use `preview.open` with `{"source":"screen"}` for an authorized capture or with an attachment `id`. The optional viewer opens in a separate process and displays a read-only snapshot.
+
+The interactive client sends direct user text with `objective.submit` and an `objective` string. An explicit browser request returns `handled: "browser"` and the current scope, or starts an agent task when there is a permitted follow-up. `browser.state` broadcasts whether browser startup is in progress. `agent.stop` cancels startup as well as active agent work.

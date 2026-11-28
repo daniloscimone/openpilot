@@ -1,5 +1,11 @@
 # Progress
 
+## 0.1.2 · Browser requests and cloud providers
+
+- Ran 62 Python tests and five Bun tests on macOS arm64. Ruff, TypeScript and Oxlint checks passed.
+- Real Chromium opened an empty browser and then a loopback page from plain-text requests without a configured model. The 20-question quiz and browser profile tests also passed.
+- Fixtures covered Groq and xAI request URLs, authentication headers, JSON replies, cancelling a pending browser launch, and replying to terminal requests after a renderer error. The cloud tests used mocked HTTP responses.
+
 ## 0.1.1 · Browser handoff
 
 - Chromium keeps a separate local profile. A real browser test exercised manual navigation between two sites, explicit tab selection, origin enforcement during agent control, cookies after reopening and recovery from a failed page load.

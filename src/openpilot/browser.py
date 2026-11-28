@@ -1,3 +1,5 @@
+import asyncio
+from contextlib import suppress
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
@@ -57,9 +59,9 @@ def origin(url: str) -> tuple[str, str | None, int]:
 
 
 class Browser:
-    def __init__(self, url: str, *, headless: bool = False, profile: Path | None = None):
+    def __init__(self, url: str | None, *, headless: bool = False, profile: Path | None = None):
         self.url = url
-        self.allowed = origin(url)
+        self.allowed = origin(url) if url else None
         self.headless = headless
         self.profile = profile
         self.controlled = profile is None
@@ -93,7 +95,7 @@ class Browser:
             await self.context.route("**/*", self.route)
             await self.context.route_web_socket("**/*", lambda socket: socket.close())
             self.page = self.context.pages[0] if self.context.pages else await self.context.new_page()
-            if self.profile is None:
+            if self.profile is None and self.url:
                 await self.page.goto(self.url, wait_until="domcontentloaded", timeout=15000)
         except BaseException:
             await self.close()
@@ -134,27 +136,29 @@ class Browser:
             return
 
     async def close(self) -> None:
-        from contextlib import suppress
-
         try:
             if self.profile and self.connected:
                 from playwright._impl._errors import TargetClosedError
 
-                with suppress(TargetClosedError):
-                    await self.context.close()
+                with suppress(TargetClosedError, TimeoutError):
+                    async with asyncio.timeout(3):
+                        await self.context.close()
         finally:
-            if self.driver:
-                await self.driver.stop()
+            driver = self.driver
             self.page = self.context = self.browser = self.driver = None
+            if driver:
+                with suppress(TimeoutError):
+                    async with asyncio.timeout(3):
+                        await driver.stop()
 
     @property
     def connected(self) -> bool:
         return self.browser is not None and self.browser.is_connected()
 
-    async def open_for_user(self, url: str) -> str | None:
+    async def open_for_user(self, url: str | None) -> str | None:
         from playwright.async_api import Error
 
-        self.allowed = origin(url)
+        self.allowed = origin(url) if url else None
         self.url = url
         self.offered_tabs.clear()
         if self.page is None or self.page.is_closed():
@@ -162,9 +166,14 @@ class Browser:
         self.frames.clear()
         self.elements = ()
         try:
-            await self.page.goto(url, wait_until="domcontentloaded", timeout=12000)
+            if url:
+                await self.page.goto(url, wait_until="domcontentloaded", timeout=12000)
+            else:
+                await self.page.bring_to_front()
         except Error:
             self.page = None
+            if not self.connected:
+                return "The browser closed before it could open the page. Try again."
             return "The page did not load. The browser is open. Try again or open the site manually."
         return None
 

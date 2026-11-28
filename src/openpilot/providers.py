@@ -47,19 +47,22 @@ class Provider:
         config = self.config
         if not config.base_url:
             raise ValueError("Configure a provider endpoint.")
-        secret = await asyncio.to_thread(credential, config)
-        headers = {"Authorization": f"Bearer {secret}"} if secret else {}
-        if config.provider == "anthropic":
-            headers = {"x-api-key": secret, "anthropic-version": "2023-06-01"}
-        if config.provider == "gemini":
-            headers = {"x-goog-api-key": secret}
         try:
-            async with httpx.AsyncClient(
-                timeout=config.timeout, trust_env=False, follow_redirects=False,
-            ) as client:
-                response = await client.request(method, config.base_url + path, headers=headers, json=payload)
-                response.raise_for_status()
-                return response.json()
+            async with asyncio.timeout(config.timeout):
+                secret = await asyncio.to_thread(credential, config)
+                headers = {"Authorization": f"Bearer {secret}"} if secret else {}
+                if config.provider == "anthropic":
+                    headers = {"x-api-key": secret, "anthropic-version": "2023-06-01"}
+                if config.provider == "gemini":
+                    headers = {"x-goog-api-key": secret}
+                async with httpx.AsyncClient(
+                    timeout=config.timeout, trust_env=False, follow_redirects=False,
+                ) as client:
+                    response = await client.request(method, config.base_url + path, headers=headers, json=payload)
+                    response.raise_for_status()
+                    return response.json()
+        except TimeoutError:
+            raise RuntimeError(f"{config.provider} did not respond within {config.timeout:g} seconds.") from None
         except httpx.HTTPStatusError as error:
             if (config.provider == "ollama" and config.local and path == "/api/chat"
                     and payload and "format" in payload and error.response.status_code == 501):
@@ -152,7 +155,7 @@ class Provider:
             messages[-1]["content"] = [{"type": "text", "text": user}, {
                 "type": "image_url", "image_url": {"url": f"data:image/png;base64,{encoded}"},
             }]
-        budget_field = "max_completion_tokens" if config.provider == "openai" else "max_tokens"
+        budget_field = "max_completion_tokens" if config.provider in {"openai", "groq"} else "max_tokens"
         payload = {"messages": messages, "model": config.model, budget_field: output}
         if config.provider != "openai":
             payload["temperature"] = temp

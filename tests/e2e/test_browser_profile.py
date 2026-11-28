@@ -1,9 +1,11 @@
 import asyncio
+from functools import partial
 
 import pytest
 from playwright.async_api import Error as PlaywrightError
 
 from openpilot.browser import Browser
+from openpilot.service import Service
 
 
 async def serve_page(reader, writer):
@@ -65,3 +67,30 @@ async def test_manual_browsing_handoff_and_persistent_profile(tmp_path):
             assert await reopened.open_for_user(first_url) is None
         finally:
             await reopened.close()
+
+
+@pytest.mark.browser
+async def test_natural_browser_request_without_a_provider(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENPILOT_HOME", str(tmp_path))
+    monkeypatch.setattr("openpilot.service.Browser", partial(Browser, headless=True))
+    server = await asyncio.start_server(serve_page, "127.0.0.1", 0)
+    service = Service(lambda *_: None)
+    async with server:
+        try:
+            try:
+                reply = await service.call("objective.submit", {"objective": "Apri il browser"})
+            except PlaywrightError as error:
+                if "Executable doesn't exist" in str(error):
+                    pytest.skip("Playwright Chromium is unavailable")
+                raise
+            assert reply["handled"] == "browser"
+            assert reply["scope"]["browser_url"] is None
+            assert service.browser.connected
+            url = f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}/"
+            reply = await service.call("objective.submit", {"objective": f"Visita {url}"})
+            assert reply["scope"]["browser_url"] == url
+            assert reply["browser_warning"] is None
+            assert (await service.call("context.get", {}))["title"] == "Browser demo"
+            assert service.agent is None
+        finally:
+            await service.close()

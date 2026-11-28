@@ -48,7 +48,7 @@ openpilot
 
 ## Primo utilizzo
 
-Avvia la TUI con `pilot`. Usa `/browser <url>`, accedi a mano se serve e seleziona la scheda con `/browser tabs` prima di inviare la richiesta. Chromium conserva il profilo sul computer. [Uso del browser](docs/COMPUTER_USE.md)
+Avvia la TUI con `pilot` e scrivi «Apri il browser» oppure «Visita example.org». Se devi accedere al sito, fallo a mano e usa `/browser tabs` per affidare all’agente la scheda desiderata. Chromium conserva il profilo sul computer. [Uso del browser](docs/COMPUTER_USE.md)
 
 Avvia `openpilot local` oppure digita `/local` nella TUI. Su macOS 14 o successivo il menu può installare e avviare Ollama. Se Ollama è già in esecuzione, selezionalo. Scegli un modello installato o digita il nome di una famiglia, per esempio `qwen3.5`, per vedere le versioni disponibili. Dopo la tua conferma, il modello viene scaricato e attivato. [Modelli locali](docs/LOCAL_MODELS.md)
 

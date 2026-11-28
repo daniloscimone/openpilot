@@ -44,8 +44,20 @@ async def serve() -> None:
                 write({"id": None, "error": {"code": -32600, "message": "Request is too large."}})
                 break
             if len(requests) >= 20:
-                write({"id": None, "error": {"code": -32001, "message": "Too many concurrent requests."}})
-                break
+                ident = None
+                method = None
+                if len(raw) <= LIMIT:
+                    try:
+                        message = json.loads(raw)
+                        if isinstance(message, dict):
+                            value = message.get("id")
+                            ident = value if type(value) in (int, str) else None
+                            method = message.get("method")
+                    except ValueError:
+                        pass
+                if method not in ("agent.stop", "agent.status", "agent.approve") or len(requests) >= 24:
+                    write({"id": ident, "error": {"code": -32001, "message": "Too many concurrent requests."}})
+                    continue
             request = asyncio.create_task(handle(raw))
             requests.add(request)
             request.add_done_callback(requests.discard)

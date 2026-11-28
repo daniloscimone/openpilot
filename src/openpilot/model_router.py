@@ -41,6 +41,12 @@ class ModelRouter:
                 ordered.sort(key=lambda item: not (item and item.local))
             primary = next((item for item in ordered if self.eligible(item)), None)
         if primary is None:
+            if not self.scope.cloud_context and any(
+                item and item.model and not item.local
+                for item in ([settings.reasoning] if settings.routing_policy == "manual"
+                             else [settings.reasoning, *pool.values()])
+            ) and settings.routing_policy != "local-only":
+                raise PermissionError("Allow this site's context with /permissions cloud, then repeat the request.")
             raise PermissionError("No configured model matches the selected routing policy and context grant.")
         candidates = [pool.get(settings.model_roles.get("vision", "")), settings.vision, primary]
         if settings.routing_policy != "manual":

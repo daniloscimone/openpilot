@@ -52,7 +52,7 @@ openpilot
 
 ## Quick start
 
-Run `pilot` to open OpenTUI. Inside it, run `/browser <url>`, sign in manually if needed, and use `/browser tabs` to select the tab before sending a task. Chromium keeps the profile on disk so you can use the same sign-in next time. [Browser and tab control](docs/COMPUTER_USE.md)
+Run `pilot` to open OpenTUI. Type “Open the browser” or “Visit example.org”. If the site needs a sign-in, complete it manually and use `/browser tabs` to hand its tab to the agent. Chromium saves the profile on disk for future sessions. [Browser and tab control](docs/COMPUTER_USE.md)
 
 Run `openpilot local` or enter `/local` in the terminal interface. On macOS 14 or later, you can install and start Ollama from the menu. If Ollama is already running, select it. Choose an installed model or enter an Ollama library family such as `qwen3.5` to see its tags. Confirm the download to make that model active. [Local model setup](docs/LOCAL_MODELS.md)
 

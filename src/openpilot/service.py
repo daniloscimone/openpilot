@@ -21,6 +21,7 @@ from .diagnostics import doctor
 from .files.attachments import Attachments, read_attachment
 from .files.registry import INPUT_LIMIT, Registry
 from .hardware import hardware, resource_policy, toolchains
+from .intent import browser_intent
 from .local_models import library_tags, pull, registry_plan, remove
 from .mcp_client import McpClient, McpStore, ServerConfig
 from .model_router import ModelRouter
@@ -30,7 +31,7 @@ from .permissions import Permissions, Rule
 from .planner import Planner
 from .preview import PreviewWindow
 from .privacy import safe_text
-from .providers import Provider, set_credential
+from .providers import Provider, provider_error, set_credential
 from .pty_terminal import ManualPty
 from .router import Router
 from .sessions import Sessions
@@ -51,6 +52,7 @@ class Service:
         self.agent: Agent | None = None
         self.task: asyncio.Task | None = None
         self.browser: Browser | None = None
+        self.browser_opening: asyncio.Task | None = None
         self.selected: str | None = None
         self.plan: tuple[str, Scope] | None = None
         self.skill_name: str | None = None
@@ -80,6 +82,7 @@ class Service:
             "vision": self.settings.vision is not None or self.settings.reasoning.vision_verified,
             "state": self.agent.state if self.agent else State.IDLE,
             "busy": self.busy, "selected": self.selected, "rules": self.rules,
+            "browser_opening": bool(self.browser_opening and not self.browser_opening.done()),
             "attachments": len(self.attachments.items),
             "database": self.database.info() if self.database else None, "language": self.settings.language,
             "theme": self.settings.theme, "motion": {
@@ -152,11 +155,30 @@ class Service:
             self.plan = None
         return self.status()
 
-    async def open_browser(self, url: str) -> dict:
+    async def open_browser(self, url: str | None) -> dict:
         self.idle()
-        origin(url)
+        if url is not None:
+            Scope(browser_url=url)
+            origin(url)
         if not Permissions(self.scope, tuple(Rule(tool, decision) for tool, decision in self.rules.items())).granted("browser"):
             raise PermissionError("Browser access is denied.")
+        opening = asyncio.create_task(self._open_browser(url))
+        self.browser_opening = opening
+        self.emit("browser.state", {"opening": True})
+        try:
+            async with asyncio.timeout(35):
+                return await opening
+        except TimeoutError:
+            raise RuntimeError("The browser did not open in time. Try again.") from None
+        except asyncio.CancelledError:
+            if asyncio.current_task().cancelling():
+                raise
+            raise RuntimeError("Browser opening stopped.") from None
+        finally:
+            self.browser_opening = None
+            self.emit("browser.state", {"opening": False})
+
+    async def _open_browser(self, url: str | None) -> dict:
         if not self.browser or not self.browser.profile or not self.browser.connected:
             if self.browser:
                 await self.browser.close()
@@ -166,6 +188,20 @@ class Service:
         warning = await self.browser.open_for_user(url)
         return {**self.change_scope({"browser_url": url, "mode": Mode.BROWSER, "cloud_context": False}),
                 "browser_warning": warning}
+
+    async def submit_objective(self, objective: str) -> dict:
+        if not isinstance(objective, str) or not objective.strip() or len(objective) > 12000:
+            raise ValueError("Enter an objective of at most 12,000 characters.")
+        intent = browser_intent(objective)
+        if intent is None:
+            return await self.start(objective)
+        result = await self.open_browser(intent.url)
+        if intent.follow_on and not result["browser_warning"]:
+            try:
+                return await self.start(intent.follow_on)
+            except (PermissionError, LookupError, RuntimeError) as error:
+                result["continuation_error"] = provider_error(error)
+        return {**result, "handled": "browser"}
 
     async def router(self, *, start_browser: bool = True) -> Router:
         scope = self.scope
@@ -289,11 +325,15 @@ class Service:
         return config
 
     async def call(self, method: str, params: dict):
+        if method in {"system.hello", "agent.status"}:
+            return self.status()
         if method == "database.cancel":
             if self.database:
                 self.database.cancel()
             return {"cancelled": self.database is not None}
         if method == "agent.stop":
+            if self.browser_opening and not self.browser_opening.done():
+                self.browser_opening.cancel()
             await self.stop()
             return self.status()
         if method == "agent.approve":
@@ -306,15 +346,21 @@ class Service:
                 raise RuntimeError("No task is running.")
             self.agent.pause()
             return self.status()
-        async with self._lock:
+        try:
+            await asyncio.wait_for(self._lock.acquire(), timeout=5)
+        except TimeoutError:
+            raise RuntimeError("Another request is still running. Wait a moment and try again.") from None
+        try:
             return await self._call(method, params)
+        finally:
+            self._lock.release()
 
     async def _call(self, method: str, params: dict):
         match method:
             case "system.update":
                 return await check_release()
-            case "system.hello" | "agent.status":
-                return self.status()
+            case "objective.submit":
+                return await self.submit_objective(params["objective"])
             case "system.doctor":
                 from .cli import tui_entry
 
@@ -598,8 +644,13 @@ class Service:
                 config = ProviderConfig.model_validate({**params["config"], "vision_verified": False})
                 if params.get("secret"):
                     await asyncio.to_thread(set_credential, config, params["secret"])
-                updated = self.settings.model_copy(update={field: config})
+                changes = {field: config}
+                if field == "reasoning" and not config.local and self.settings.routing_policy == "local-only":
+                    changes["routing_policy"] = "manual"
+                updated = self.settings.model_copy(update=changes)
                 save_settings(updated)
+                if config != getattr(self.settings, field):
+                    self.revoke_cloud_context()
                 self.settings = updated
                 return self.status()
             case "local.status":
