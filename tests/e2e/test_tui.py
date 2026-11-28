@@ -12,6 +12,8 @@ import time
 
 import pytest
 
+from openpilot import __version__
+
 pytestmark = pytest.mark.skipif(not shutil.which("bun"), reason="Bun is unavailable")
 
 
@@ -40,7 +42,7 @@ def test_opentui_palette_and_ipc(tmp_path, entrypoint):
         assert value in raw, bytes(raw[-1200:])
 
     try:
-        read_until(b"0.1.0")
+        read_until(__version__.encode())
         if entrypoint == "local":
             read_until(b"AI locale")
             os.write(master, b"\x1b")
@@ -50,8 +52,11 @@ def test_opentui_palette_and_ipc(tmp_path, entrypoint):
         os.write(master, b"\x1b")
         time.sleep(0.1)
         os.write(master, b"/version\r")
-        read_until(b"openpilot. 0.1.0")
+        read_until(f"openpilot. {__version__}".encode())
         os.write(master, b"\x03")
+        read_until(b"Nessuna attivit")
+        assert process.poll() is None
+        os.write(master, b"/exit\r")
         limit = time.monotonic() + 8
         while process.poll() is None and time.monotonic() < limit:
             if select.select([master], [], [], 0.1)[0]:

@@ -1,4 +1,5 @@
-from urllib.parse import urlsplit
+from pathlib import Path
+from urllib.parse import urlsplit, urlunsplit
 
 from .models import Action, Element, Kind, Result
 from .permissions import SENSITIVE_WORDS
@@ -56,12 +57,15 @@ def origin(url: str) -> tuple[str, str | None, int]:
 
 
 class Browser:
-    def __init__(self, url: str, *, headless: bool = False):
+    def __init__(self, url: str, *, headless: bool = False, profile: Path | None = None):
         self.url = url
         self.allowed = origin(url)
         self.headless = headless
+        self.profile = profile
+        self.controlled = profile is None
         self.driver = self.browser = self.context = self.page = None
         self.frames = {}
+        self.offered_tabs = {}
         self.elements: tuple[Element, ...] = ()
         self.allow_mutation = False
 
@@ -76,51 +80,145 @@ class Browser:
 
         self.driver = await async_playwright().start()
         try:
-            self.browser = await self.driver.chromium.launch(headless=self.headless, args=["--disable-extensions"])
-            self.context = await self.browser.new_context(
-                accept_downloads=False, service_workers="block",
-            )
+            launch = {"headless": self.headless, "args": ["--disable-extensions"], "timeout": 15000}
+            context = {"accept_downloads": False, "service_workers": "block"}
+            if self.profile:
+                self.profile.mkdir(parents=True, exist_ok=True, mode=0o700)
+                self.context = await self.driver.chromium.launch_persistent_context(self.profile, **launch, **context)
+                self.browser = self.context.browser
+            else:
+                self.browser = await self.driver.chromium.launch(**launch)
+                self.context = await self.browser.new_context(**context)
             self.context.set_default_timeout(4000)
             await self.context.route("**/*", self.route)
             await self.context.route_web_socket("**/*", lambda socket: socket.close())
-            self.page = await self.context.new_page()
-            await self.page.goto(self.url, wait_until="domcontentloaded")
+            self.page = self.context.pages[0] if self.context.pages else await self.context.new_page()
+            if self.profile is None:
+                await self.page.goto(self.url, wait_until="domcontentloaded", timeout=15000)
         except BaseException:
             await self.close()
             raise
 
     async def route(self, route) -> None:
-        request = route.request
-        if (
-            not self.in_scope(request.url)
-            or request.redirected_from is not None
-            or (request.method not in {"GET", "HEAD"} and not self.allow_mutation)
-        ):
-            await route.abort()
-            return
-        # Playwright can follow redirects without invoking the route handler again.
+        from playwright._impl._errors import TargetClosedError
+        from playwright.async_api import Error
+
         try:
-            response = await route.fetch(max_redirects=0, timeout=7000)
-        except Exception:
-            await route.abort()
+            if not self.controlled:
+                await route.continue_()
+                return
+            request = route.request
+            if (
+                not self.in_scope(request.url)
+                or request.redirected_from is not None
+                or (request.method not in {"GET", "HEAD"} and not self.allow_mutation)
+            ):
+                await route.abort()
+                return
+            # Playwright can follow redirects without invoking the route handler again.
+            try:
+                response = await route.fetch(max_redirects=0, timeout=7000)
+            except TargetClosedError:
+                return
+            except Error:
+                await route.abort()
+                return
+            try:
+                if 300 <= response.status < 400 and "location" in response.headers:
+                    await route.fulfill(status=403, body="Redirect requires a new authorized target.")
+                else:
+                    await route.fulfill(response=response)
+            finally:
+                await response.dispose()
+        except TargetClosedError:
             return
-        try:
-            if 300 <= response.status < 400 and "location" in response.headers:
-                await route.fulfill(status=403, body="Redirect requires a new authorized target.")
-            else:
-                await route.fulfill(response=response)
-        finally:
-            await response.dispose()
 
     async def close(self) -> None:
-        if self.driver:
-            await self.driver.stop()
-        self.page = self.context = self.browser = self.driver = None
+        from contextlib import suppress
+
+        try:
+            if self.profile and self.connected:
+                from playwright._impl._errors import TargetClosedError
+
+                with suppress(TargetClosedError):
+                    await self.context.close()
+        finally:
+            if self.driver:
+                await self.driver.stop()
+            self.page = self.context = self.browser = self.driver = None
+
+    @property
+    def connected(self) -> bool:
+        return self.browser is not None and self.browser.is_connected()
+
+    async def open_for_user(self, url: str) -> str | None:
+        from playwright.async_api import Error
+
+        self.allowed = origin(url)
+        self.url = url
+        self.offered_tabs.clear()
+        if self.page is None or self.page.is_closed():
+            self.page = await self.context.new_page()
+        self.frames.clear()
+        self.elements = ()
+        try:
+            await self.page.goto(url, wait_until="domcontentloaded", timeout=12000)
+        except Error:
+            self.page = None
+            return "The page did not load. The browser is open. Try again or open the site manually."
+        return None
+
+    def user_tabs(self) -> list[dict]:
+        if not self.connected:
+            raise LookupError("Open a browser with /browser <url>.")
+        tabs = []
+        self.offered_tabs.clear()
+        for index, page in enumerate(self.context.pages, 1):
+            if not self.valid_web_url(page.url):
+                continue
+            parts = urlsplit(page.url)
+            url = urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
+            self.offered_tabs[index] = (page, url)
+            tabs.append({"id": index, "url": url,
+                         "selected": page == self.page and self.in_scope(page.url)})
+        return tabs
+
+    @staticmethod
+    def valid_web_url(url: str) -> bool:
+        try:
+            origin(url)
+        except (ValueError, PermissionError):
+            return False
+        return True
+
+    async def select_tab(self, tab: int) -> str:
+        selected = self.offered_tabs.get(tab)
+        if selected is None:
+            raise LookupError("Choose a tab from /browser tabs.")
+        page, url = selected
+        if page.is_closed() or not self.valid_web_url(page.url) or origin(page.url) != origin(url):
+            raise LookupError("The tab changed. List the tabs again.")
+        await page.bring_to_front()
+        if page.is_closed() or not self.valid_web_url(page.url) or origin(page.url) != origin(url):
+            raise LookupError("The tab changed. List the tabs again.")
+        self.page = page
+        self.allowed = origin(url)
+        self.url = url
+        self.frames.clear()
+        self.elements = ()
+        return url
+
+    def authorized_page(self):
+        page = self.page
+        if page is None or page.is_closed() or not self.connected:
+            raise LookupError("The browser window was closed. Use /browser <url> or select an open tab.")
+        if not self.in_scope(page.url):
+            raise PermissionError("The site changed. Use /browser tabs and /browser use <id> to select it.")
+        return page
 
     async def snapshot(self) -> dict:
-        if not self.page or not self.in_scope(self.page.url):
-            raise PermissionError("The browser left its authorized origin.")
-        frames = [frame for frame in self.page.frames if self.in_scope(frame.url)]
+        page = self.authorized_page()
+        frames = [frame for frame in page.frames if self.in_scope(frame.url)]
         entries = []
         self.frames = dict(enumerate(frames[:12]))
         text = []
@@ -143,18 +241,17 @@ class Browser:
                 break
         self.elements = tuple(entries)
         return {
-            "title": safe_text(await self.page.title(), 240), "url": self.page.url,
+            "title": safe_text(await page.title(), 240), "url": page.url,
             "elements": self.elements, "text": "\n".join(text)[:12000],
         }
 
     async def screenshot(self) -> bytes:
-        if not self.page or not self.in_scope(self.page.url):
-            raise PermissionError("The browser left its authorized origin.")
+        page = self.authorized_page()
         masks = [frame.locator(
             "input[type=password], input[autocomplete*=password], "
             "input[autocomplete=one-time-code], input[autocomplete^=cc-]"
-        ) for frame in self.page.frames if self.in_scope(frame.url)]
-        return await self.page.screenshot(
+        ) for frame in page.frames if self.in_scope(frame.url)]
+        return await page.screenshot(
             type="png", scale="css", timeout=4000, mask=masks,
         )
 
@@ -175,9 +272,7 @@ class Browser:
 
     async def execute(self, action: Action, *, approved: bool) -> Result:
         target = action.target
-        page = self.page
-        if not page or not self.in_scope(page.url):
-            raise PermissionError("The browser left its authorized origin.")
+        page = self.authorized_page()
         if action.kind == Kind.NAVIGATE:
             if not target or not target.url or not self.in_scope(target.url):
                 raise PermissionError("Select a URL at the authorized origin.")

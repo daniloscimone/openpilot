@@ -1,5 +1,17 @@
 # Progress
 
+## 0.1.1 · Browser handoff
+
+- Chromium keeps a separate local profile. A real browser test exercised manual navigation between two sites, explicit tab selection, origin enforcement during agent control, cookies after reopening and recovery from a failed page load.
+- The OpenTUI PTY test verified that idle `Ctrl+C` keeps the app open and `/exit` quits. The browser shutdown tests and the 20-question local quiz still pass.
+- The macOS arm64 run passed 46 Python tests and three Bun tests. Ruff, Oxlint, TypeScript and the Python wheel build passed.
+
+## Terminal recovery
+
+- Added Chromium regression tests that close the app or browser during an intercepted request. A closed browser reports how to reopen it. The request handler keeps the origin filter in place until shutdown.
+- When local Ollama returns HTTP 501 because structured output is unavailable, the adapter can request JSON in the prompt and validate it in Python. The retry keeps the selected local model and rejects remote-model metadata.
+- On macOS arm64, 45 Python tests and Ruff passed. The installed browser fix also passed the shutdown checks and the 20-question Chromium fixture. `pilot config --test` received a real response from the local model, and the same model returned a valid plan for a read-only workspace fixture.
+
 ## 2026-11-28 · Terminal setup and preview windows
 
 OpenTUI is the primary interface. The standalone GUI and macOS bundle build were removed. The optional Qt process opens read-only previews for authorized captures and attachments.

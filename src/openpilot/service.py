@@ -155,12 +155,17 @@ class Service:
     async def open_browser(self, url: str) -> dict:
         self.idle()
         origin(url)
-        candidate = Browser(url)
-        await candidate.start()
-        if self.browser:
-            await self.browser.close()
-        self.browser = candidate
-        return self.change_scope({"browser_url": url})
+        if not Permissions(self.scope, tuple(Rule(tool, decision) for tool, decision in self.rules.items())).granted("browser"):
+            raise PermissionError("Browser access is denied.")
+        if not self.browser or not self.browser.profile or not self.browser.connected:
+            if self.browser:
+                await self.browser.close()
+            candidate = Browser(url, profile=home() / "browser-profile")
+            await candidate.start()
+            self.browser = candidate
+        warning = await self.browser.open_for_user(url)
+        return {**self.change_scope({"browser_url": url, "mode": Mode.BROWSER, "cloud_context": False}),
+                "browser_warning": warning}
 
     async def router(self, *, start_browser: bool = True) -> Router:
         scope = self.scope
@@ -226,7 +231,19 @@ class Service:
                                    "resources": limits})
         self.agent = Agent(planner, router, Permissions(self.scope, tuple(Rule(tool, decision) for tool, decision in self.rules.items())),
                            self.db, self.settings, self.emit, ident)
-        self.task = asyncio.create_task(self.agent.run(objective, planning_only=planning))
+        browser = router.context.browser
+        agent = self.agent
+
+        async def run() -> None:
+            if browser:
+                browser.controlled = True
+            try:
+                await agent.run(objective, planning_only=planning)
+            finally:
+                if browser and browser.profile:
+                    browser.controlled = False
+
+        self.task = asyncio.create_task(run())
         if self.emergency is None:
             self.emergency = asyncio.create_task(self.watch_emergency())
         if planning:
@@ -341,6 +358,19 @@ class Service:
                                           "monitor": None, "browser_url": None, "cloud_context": False})
             case "browser.open":
                 return await self.open_browser(params["url"])
+            case "browser.tabs" | "browser.use":
+                self.idle()
+                if not self.browser or not self.browser.profile:
+                    raise LookupError("Open a browser with /browser <url>.")
+                if not Permissions(self.scope, tuple(Rule(tool, decision) for tool, decision in self.rules.items())).granted("browser"):
+                    raise PermissionError("Browser access is denied.")
+                if method == "browser.tabs":
+                    return self.browser.user_tabs()
+                tab = params["tab"]
+                if type(tab) is not int or tab < 1:
+                    raise LookupError("Choose a tab from /browser tabs.")
+                url = await self.browser.select_tab(tab)
+                return self.change_scope({"browser_url": url, "mode": Mode.BROWSER, "cloud_context": False})
             case "browser.close":
                 self.idle()
                 if self.browser:
@@ -667,7 +697,7 @@ class Service:
                     Image.new("RGB", (64, 64), answer).save(buffer, format="PNG")
                     image = buffer.getvalue()
                 await self.ensure_model_server(config)
-                result = await Provider(config).probe(image, answer)
+                result = await Provider(config, runtime={"ollama_context": 2048}).probe(image, answer)
                 if image:
                     tested = config.model_copy(update={"vision_verified": result["vision"]})
                     changed = {"provider_profiles": {**self.settings.provider_profiles, profile: tested}} if profile else {field: tested}

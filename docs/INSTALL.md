@@ -9,6 +9,7 @@ python -m pip install -e '.[browser,computer,preview,media,dev]'
 bun install --cwd apps/tui --frozen-lockfile
 python -m playwright install chromium
 openpilot doctor
+pilot
 ```
 
 For headless browser tests on Linux, install Chromium dependencies with `python -m playwright install --with-deps chromium`. Install `computer` for macOS capture and input, and `preview` for optional read-only preview windows. Desktop capture and physical input use macOS APIs.
@@ -18,3 +19,5 @@ On macOS, grant the launcher permissions under System Settings → Privacy & Sec
 Use `openpilot local` to connect to Ollama running locally or install it on macOS 14 and later. The menu shows the download size and asks before installing a model. [Local models](LOCAL_MODELS.md)
 
 If Chromium cannot launch, check the browser path and permissions with `openpilot doctor`. If the TUI cannot launch, verify Bun is in PATH and run the frozen install from the checkout. If a cloud request fails, verify the model ID, endpoint, API key and the provider's response code.
+
+GitHub Releases provides source archives, a Python CLI wheel and its SHA-256 checksum. The headless package in GitHub Container Registry runs the CLI on Linux x86-64. Install from source for OpenTUI and interactive browser control.
