@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1 development preview
+
+- Added a reusable browser profile. Open a site, sign in manually, then select the tab with `/browser tabs`.
+- Kept the browser open after a failed navigation. `Ctrl+C` stops an active task and `/exit` closes the terminal interface.
+- Fixed Chromium shutdown during pending requests and added a JSON compatibility path for local Ollama models that lack enforced structured output.
+- Added `pilot` as a CLI alias. Tags publish a release wheel and a separately tested headless container.
+
 ## 0.1.0 development preview
 
 - Added the Python agent, validated actions and local IPC for OpenTUI.

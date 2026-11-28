@@ -6,7 +6,7 @@ Use `Ctrl+P` to find commands or enter a slash command in the input field. The T
 | --- | --- |
 | Interface | `/help`, `/clear`, `/theme`, `/language`, `/keybinds`, `/settings`, `/logs`, `/doctor`, `/version`, `/exit` |
 | Agent | `/mode`, `/auto`, `/permissions`, `/plan <goal>`, `/execute`, `/pause`, `/resume`, `/stop`, `/status`, `/tools`, `/cost` |
-| Computer | `/app <application>`, `/windows [id]`, `/monitor [id]`, `/screen`, `/context`, `/browser <url>\|close`, `/workspace <path>`, `/files [path]`, `/terminal [open [shell]\|close]` |
+| Computer | `/app <application>`, `/windows [id]`, `/monitor [id]`, `/screen`, `/context`, `/browser <url>\|tabs\|use <id>\|close`, `/workspace <path>`, `/files [path]`, `/terminal [open [shell]\|close]` |
 | Models | `/local`, `/provider <provider> <model> [endpoint]`, `/models`, `/model [name\|test\|test vision]`, `/connect` |
 | Sessions | `/new`, `/sessions [query]`, `/resume [id]`, `/fork [id]`, `/delete [id]`, `/rename <title>`, `/recap`, `/compact`, `/export`, `/undo`, `/redo` |
 | Skills | `/skills [list\|search\|info\|install]`, `/skill <name>` |

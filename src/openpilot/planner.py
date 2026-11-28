@@ -22,11 +22,13 @@ against the current screenshot source (point_source). Browser points require app
 Use approved database connections for bounded, read-only SQL. State only returned or observed facts.
 For a practice quiz, work from visible questions, answer all pages and verify inserted values.
 Distinguish plausible answers from graded answers. Report ambiguous questions as unresolved.
-Return one JSON Action. Provide a brief operational reason. Supply precise expected values
+""" + EDITORIAL
+
+ACTION_RESPONSE = """Return one JSON Action. Provide a brief operational reason. Supply precise expected values
 and element refs when possible. Use finish only when fresh evidence supports the whole goal.
 For finish, text is a short report and expected is a specific text, value, checked, URL, or path
 claim that the application can evaluate. For fail, text describes the blocker.
-""" + EDITORIAL
+"""
 
 
 class Verdict(Model):
@@ -102,7 +104,7 @@ class Planner:
                      history: list[dict], tools: list[str]) -> Action:
         schema = Action.model_json_schema()
         schema["$defs"]["Kind"]["enum"] = tools
-        instructions = POLICY
+        instructions = POLICY + "\n" + ACTION_RESPONSE
         if self.reasoning.config.provider != "ollama":
             instructions += "\nAction JSON schema:\n" + json.dumps(schema)
         else:

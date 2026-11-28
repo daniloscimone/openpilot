@@ -1,0 +1,93 @@
+name: Distribute a tagged version
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  wheel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build and verify the tagged wheel
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          python -m pip wheel --no-deps . -w dist
+          python -m pip install dist/*.whl
+          python -m pip check
+          test "$(pilot --version)" = "openpilot. ${RELEASE_TAG#v}"
+          test "$(python -c 'from importlib.metadata import version; print(version("openpilot"))')" = "${RELEASE_TAG#v}"
+          (cd dist && sha256sum *.whl > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-wheel
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    needs: wheel
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    environment:
+      name: release
+      url: https://github.com/${{ github.repository }}/releases/tag/${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-wheel
+          path: dist
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          NOTES="The source archive includes OpenTUI and the installer. The wheel contains the Python CLI. Use the source installation for interactive browser control. See docs/INSTALL.md and CHANGELOG.md."
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" dist/*.whl dist/SHA256SUMS --clobber
+          else
+            gh release create "$RELEASE_TAG" dist/*.whl dist/SHA256SUMS --verify-tag \
+              --title "openpilot. ${RELEASE_TAG#v}" --notes "$NOTES" --prerelease
+          fi
+
+  package:
+    needs: wheel
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-wheel
+          path: dist
+      - name: Build and test the headless package
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}:${{ github.ref_name }}
+          SOURCE: ${{ github.server_url }}/${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          docker build -f .github/Dockerfile.headless \
+            --label "org.opencontainers.image.source=$SOURCE" \
+            --label "org.opencontainers.image.version=${RELEASE_TAG#v}" \
+            --label "org.opencontainers.image.licenses=Apache-2.0" \
+            --tag "$IMAGE" dist
+          test "$(docker run --rm --network none "$IMAGE" --version)" = "openpilot. ${RELEASE_TAG#v}"
+          docker run --rm --network none "$IMAGE" formats >/dev/null
+      - name: Publish to GitHub Packages
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+          GHCR_USER: ${{ github.actor }}
+          IMAGE: ghcr.io/${{ github.repository }}:${{ github.ref_name }}
+        run: |
+          printf '%s\n' "$GHCR_TOKEN" | docker login ghcr.io --username "$GHCR_USER" --password-stdin
+          docker push "$IMAGE"

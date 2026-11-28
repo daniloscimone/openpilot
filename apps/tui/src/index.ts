@@ -553,11 +553,30 @@ command("monitor", "List or authorize a monitor", "Computer", async value => {
   if (value) await scope({ monitor: Number(value), window: null })
   else await call("desktop.monitors")
 }, "[id]")
-command("browser", "Open or close the dedicated browser", "Computer", async value => {
+command("browser", "Open the browser or select a tab", "Computer", async value => {
   if (value === "close") await ipc.call("browser.close")
-  else await ipc.call("browser.open", { url: required(value, "/browser <url>|close") })
+  else if (value === "tabs") {
+    const tabs = await ipc.call<{ id: number; url: string; selected: boolean }[]>("browser.tabs")
+    prompt(t("Schede del browser", "Browser tabs"),
+      tabs.map(tab => `${tab.id}. ${tab.selected ? "• " : ""}${safe(tab.url)}`).join("\n")
+      + "\n\n" + t("Digita il numero della scheda da affidare all’agente.", "Enter the tab number to give the agent control."),
+      async input => {
+        if (!input) return
+        await ipc.call("browser.use", { tab: Number(input) })
+        await refresh()
+      })
+    return
+  } else if (value.startsWith("use ")) {
+    await ipc.call("browser.use", { tab: Number(value.slice(4).trim()) })
+  } else {
+    const result = await ipc.call<{ browser_warning?: string }>("browser.open", {
+      url: required(value, "/browser <url>|tabs|use <id>|close"),
+    })
+    if (result.browser_warning)
+      message(t("La pagina non si è caricata. Il browser è aperto. Riprova o apri il sito a mano.", result.browser_warning))
+  }
   await refresh()
-}, "<url>|close")
+}, "<url>|tabs|use <id>|close")
 command("workspace", "Authorize an absolute directory", "Computer", async value => { await scope({ workspace: required(value, "/workspace <absolute path>") }) }, "<path>")
 command("files", "Browse authorized files", "Computer", async value => { await call("workspace.list", { path: value || "." }) }, "[path]")
 command("terminal", "Toggle process output or open a manual shell", "Computer", async args => {
@@ -808,7 +827,7 @@ renderer.keyInput.on("keypress", key => {
   if (key.ctrl && key.name === "c") {
     consume(key)
     if (confirmation || status?.busy) interaction(ipc.call("agent.stop"))
-    else interaction(close())
+    else message(t("Nessuna attività in corso. Usa /exit per uscire.", "No task is running. Use /exit to quit."))
     return
   }
   if (confirmation) {

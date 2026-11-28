@@ -34,6 +34,10 @@ class Reply:
     tokens: int | None
 
 
+class _OllamaFormatUnavailable(RuntimeError):
+    pass
+
+
 class Provider:
     def __init__(self, config: ProviderConfig, *, runtime: dict | None = None):
         self.config = config
@@ -57,6 +61,14 @@ class Provider:
                 response.raise_for_status()
                 return response.json()
         except httpx.HTTPStatusError as error:
+            if (config.provider == "ollama" and config.local and path == "/api/chat"
+                    and payload and "format" in payload and error.response.status_code == 501):
+                try:
+                    body = error.response.json()
+                except ValueError:
+                    body = None
+                if isinstance(body, dict) and body.get("error") == "structured output is unavailable":
+                    raise _OllamaFormatUnavailable from None
             raise RuntimeError(f"{config.provider} returned HTTP {error.response.status_code}.") from None
         except httpx.RequestError as error:
             raise RuntimeError(f"{config.provider} request failed ({type(error).__name__}).") from None
@@ -68,7 +80,7 @@ class Provider:
         return [str(item.get("id") or item.get("name", "")).removeprefix("models/") for item in values]
 
     async def chat(self, system: str, user: str, image: bytes | None = None,
-                   *, schema: dict | None = None) -> Reply:
+                   *, schema: dict | None = None, fallback_token_limit: int | None = None) -> Reply:
         config = self.config
         if not config.model:
             raise ValueError("Select an AI model.")
@@ -79,12 +91,30 @@ class Provider:
         if config.provider == "ollama":
             if encoded:
                 messages[-1]["images"] = [encoded]
-            data = await self._request("POST", "/api/chat", {
+            payload = {
                 "model": config.model, "messages": messages, "stream": False, "format": schema or "json",
                 "options": {"temperature": temp, "num_predict": output,
                             "num_ctx": self.runtime.get("ollama_context", 8192)},
                 "keep_alive": self.runtime.get("keep_alive", "5m"),
-            })
+            }
+            try:
+                data = await self._request("POST", "/api/chat", payload)
+            except _OllamaFormatUnavailable:
+                if config.model.casefold().endswith((":cloud", "-cloud")) or (await self.installed_model())["remote"]:
+                    raise RuntimeError("Choose a local Ollama model for JSON compatibility mode.") from None
+                payload.pop("format")
+                payload["think"] = False
+                if fallback_token_limit is not None:
+                    payload["options"]["num_predict"] = min(output, fallback_token_limit)
+                instructions = system + "\nReturn one JSON object with no surrounding text."
+                if schema:
+                    instructions += "\nJSON schema:\n" + json.dumps(schema, separators=(",", ":"))
+                messages[0]["content"] = instructions
+                data = await self._request("POST", "/api/chat", payload)
+                try:
+                    parse_object(data["message"]["content"])
+                except ValueError:
+                    raise RuntimeError("The local model did not return a valid JSON object.") from None
             usage = data.get("prompt_eval_count")
             return Reply(data["message"]["content"], usage + data.get("eval_count", 0) if usage is not None else None)
         if config.provider == "anthropic":
@@ -146,7 +176,7 @@ class Provider:
             "Reply with a JSON object. Do not add Markdown.",
             'Return {"result":"connected"}.' if image is None else
             "What color is the attached solid square? Respond as JSON with the lowercase English color in result.",
-            image,
+            image, fallback_token_limit=64,
         )
         value = parse_object(reply.text)
         return {"connected": value.get("result") == answer, "vision": image is not None and value.get("result") == answer,
