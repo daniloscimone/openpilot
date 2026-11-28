@@ -17,7 +17,7 @@ The working directory started with an untracked brief and an empty local Git his
 | Source setup | CLI installation plan and dependency versions verified. The source installer asks before writing its own environment. A standalone signed installer has yet to be verified on a clean machine. |
 | Editorial workflow | OpenCode 1.19.6 discovered the project copy of No AI Slop. The skill and evaluation checklist come from commit `000650b156983f5159695b441477f4e63b25dc85`. |
 
-The full verification run passed 33 Python tests with Chromium and both Qt paths enabled, plus three Bun tests. Ruff, Oxlint, TypeScript checks and the Vite build passed. The Python wheel built and `pip check` found no broken requirements.
+The full verification run passed 33 Python tests with Chromium and both Qt paths enabled, plus three Bun tests. Ruff, Oxlint, TypeScript checks and the Vite build passed. The Python wheel built and `pip check` found no broken requirements. The local PyInstaller macOS bundle started its IPC worker, answered a SQLite query and decoded SVG through the bundled file worker. The bundle contains the desktop web assets and design tokens.
 
 ### Live model and hardware
 
@@ -33,6 +33,7 @@ The macOS launcher reported both Screen Recording and Accessibility unavailable.
 - The first desktop smoke test found a method name that overrode Qt's event handler. Renaming the IPC notification handler fixed startup.
 - Offscreen Qt WebEngine could lose the GPU context. The offscreen verification uses software rendering while retaining normal sandbox settings.
 - SQLite emitted a table-level read authorization callback with no database name. The read policy now accepts that engine case and still denies external attachment and mutation.
+- The first bundle smoke test found missing design tokens. The macOS recipe now packages them explicitly and the smoke test passes.
 - The dependency audit flagged Pillow 12.3.0. The project uses Pillow 13.0.0. The subsequent pinned-package audit reported no known vulnerabilities.
 
 ### Open work

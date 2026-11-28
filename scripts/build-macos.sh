@@ -9,6 +9,7 @@ if [ -f apps/desktop/dist/index.html ]; then
     set -- --add-data "$PWD/apps/desktop/dist/index.html:openpilot" "$@"
 fi
 python -m PyInstaller --name "openpilot" --windowed --onedir --noconfirm \
-    --paths "$PWD/src" --collect-all playwright --hidden-import keyring.backends.macOS \
+    --paths "$PWD/src" --add-data "$PWD/src/openpilot/design.tokens.json:openpilot" \
+    --collect-all playwright --hidden-import keyring.backends.macOS \
     --icon "$PWD/assets/branding/openpilot.icns" \
     --osx-bundle-identifier ai.openpilot.desktop "$PWD/scripts/desktop_entry.py" "$@"
