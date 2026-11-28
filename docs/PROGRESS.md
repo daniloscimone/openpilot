@@ -1,5 +1,9 @@
 # Progress
 
+## 0.1.3 · Private repository verification
+
+- The 0.1.2 release and deployment succeeded. The pull request secret scan received HTTP 403 because its job lacked read access to the pull request. The secret-scanning job now requests that access.
+
 ## 0.1.2 · Browser requests and cloud providers
 
 - Ran 62 Python tests and five Bun tests on macOS arm64. Ruff, TypeScript and Oxlint checks passed.

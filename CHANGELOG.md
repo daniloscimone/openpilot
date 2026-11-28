@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3 development preview
+
+- Allowed the secret-scanning workflow to read pull request commits in private repositories.
+
 ## 0.1.2 development preview
 
 - Added Groq and xAI (Grok), with API configuration aliases for ChatGPT, Claude and Gemini.
