@@ -1,0 +1,49 @@
+{
+  "dark": {
+    "background": "#080808", "surface": "#111111", "surfaceSecondary": "#181818",
+    "border": "#262626", "textPrimary": "#EAEAEA", "textSecondary": "#A3A3A3",
+    "textMuted": "#666666", "accent": "#C0C0C0", "success": "#72C694",
+    "warning": "#E3BA71", "danger": "#EF8C84", "info": "#9BBBE0"
+  },
+  "light": {
+    "background": "#F4F3F1", "surface": "#FFFFFF", "surfaceSecondary": "#EBEAE8",
+    "border": "#D2D0CD", "textPrimary": "#171717", "textSecondary": "#505050",
+    "textMuted": "#606060", "accent": "#303030", "success": "#206E43",
+    "warning": "#855409", "danger": "#A02D27", "info": "#315F9B"
+  },
+  "contrast": {
+    "background": "#000000", "surface": "#0D0D0D", "surfaceSecondary": "#191919",
+    "border": "#B4B4B4", "textPrimary": "#FFFFFF", "textSecondary": "#F2F2F2",
+    "textMuted": "#DDDDDD", "accent": "#FFFFFF", "success": "#A6E8BA",
+    "warning": "#FFE099", "danger": "#FFB7AC", "info": "#B7DCFF"
+  },
+  "motion": {
+    "microInteraction": 120, "standardTransition": 220, "panelTransition": 280,
+    "modalTransition": 200, "complexTransition": 420, "startup": 420,
+    "terminalMaxFps": 30, "desktopMaxFps": 60
+  },
+  "profiles": {
+    "off": {"tempo": 0, "fps": 0},
+    "minimal": {"tempo": 0.5, "fps": 8},
+    "balanced": {"tempo": 1, "fps": 20},
+    "cinematic": {"tempo": 1.15, "fps": 30}
+  },
+  "states": {
+    "IDLE": ["Idle", "Inattivo", "textSecondary"],
+    "OBSERVING": ["Observing", "Osservazione", "info"],
+    "ANALYZING": ["Analyzing", "Analisi", "info"],
+    "PLANNING": ["Planning", "Pianificazione", "accent"],
+    "EXECUTING": ["Executing", "Esecuzione", "accent"],
+    "TYPING": ["Typing", "Digitazione", "accent"],
+    "NAVIGATING": ["Navigating", "Navigazione", "info"],
+    "TERMINAL_RUNNING": ["Terminal running", "Processo in esecuzione", "accent"],
+    "VERIFYING": ["Verifying", "Verifica", "info"],
+    "RECOVERING": ["Recovering", "Ripristino", "warning"],
+    "WAITING_PERMISSION": ["Permission required", "Permesso richiesto", "warning"],
+    "WAITING_CONFIRMATION": ["Confirmation required", "Conferma richiesta", "warning"],
+    "PAUSED": ["Paused", "In pausa", "textSecondary"],
+    "COMPLETED": ["Completed", "Completato", "success"],
+    "FAILED": ["Failed", "Errore", "danger"],
+    "STOPPED": ["Stopped", "Interrotto", "danger"]
+  }
+}

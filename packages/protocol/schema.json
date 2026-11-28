@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OpenPilot AI JSON-RPC frame",
+  "type": "object",
+  "required": ["jsonrpc", "version"],
+  "properties": {
+    "jsonrpc": {"const": "2.0"},
+    "version": {"const": 1},
+    "id": {"type": ["integer", "string", "null"]},
+    "method": {"type": "string"},
+    "params": {"type": "object"},
+    "result": {},
+    "error": {
+      "type": "object",
+      "required": ["code", "message"],
+      "properties": {
+        "code": {"type": "integer"},
+        "message": {"type": "string"}
+      }
+    }
+  },
+  "oneOf": [
+    {"required": ["method"]},
+    {"required": ["id", "result"]},
+    {"required": ["id", "error"]}
+  ],
+  "additionalProperties": false
+}
