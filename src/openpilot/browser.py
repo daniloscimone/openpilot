@@ -1,0 +1,269 @@
+from urllib.parse import urlsplit
+
+from .models import Action, Element, Kind, Result
+from .permissions import SENSITIVE_WORDS
+from .privacy import safe_text
+
+# Only user-visible content. Never read markup, storage, scripts, password values or hidden inputs.
+VISIBLE_CONTROLS = """(nodes) => nodes.flatMap((node) => {
+  const rect = node.getBoundingClientRect();
+  if (!rect.width || !rect.height || !node.checkVisibility({visibilityProperty:true,
+      opacityProperty:true}) || node.closest('[aria-hidden=true], [hidden], [inert]')) return [];
+  const tag = node.tagName.toLowerCase();
+  const type = (node.getAttribute('type') || '').toLowerCase();
+  const autocomplete = (node.getAttribute('autocomplete') || '').toLowerCase();
+  if (['password','hidden','file'].includes(type) ||
+      /password|one-time-code|cc-|webauthn/.test(autocomplete)) return [];
+  const labelled = (node.getAttribute('aria-labelledby') || '').split(/\\s+/)
+    .map(id => document.getElementById(id))
+    .filter(el => el && el.checkVisibility({visibilityProperty:true}))
+    .map(el => el.innerText).join(' ');
+  const label = [...(node.labels || [])].filter(el => el.checkVisibility({visibilityProperty:true}))
+    .map(el => el.innerText).join(' ');
+  const role = node.getAttribute('role') || ({button:'button',a:'link',select:'combobox',
+    textarea:'textbox',img:'img'}[tag] || ({radio:'radio',checkbox:'checkbox',submit:'button',
+    button:'button',number:'spinbutton',range:'slider'}[type] || (tag === 'input' ? 'textbox' :
+    node.draggable ? 'draggable' : 'generic')));
+  const name = node.getAttribute('aria-label') || labelled || label || node.getAttribute('alt') ||
+    node.innerText || node.getAttribute('placeholder') || '';
+  const visibleText = tag === 'select' ? [...node.options].filter(o => !o.hidden)
+    .map(o => o.label).join(' | ') : (node.innerText || '');
+  const checked = ['radio','checkbox'].includes(type) ? node.checked :
+    (node.hasAttribute('aria-checked') ? node.getAttribute('aria-checked') === 'true' : null);
+  const left = Math.max(0, rect.left), right = Math.min(innerWidth, rect.right);
+  const top = Math.max(0, rect.top), bottom = Math.min(innerHeight, rect.bottom);
+  const bounds = right > left && bottom > top ? [left / innerWidth, top / innerHeight,
+    (right - left) / innerWidth, (bottom - top) / innerHeight] : null;
+  return [{role, bounds, name:name.trim().slice(0,240), text:visibleText.trim().slice(0,500),
+     value: tag === 'select' ? (node.selectedOptions[0]?.label ?? null) :
+      'value' in node ? String(node.value).slice(0,1000) : null, checked,
+    risk: tag === 'button' && node.type === 'submit' || ['submit','image','reset'].includes(type)}];
+}).slice(0,120)"""
+
+SELECTOR = (
+    "button, a[href], input, select, textarea, [contenteditable=true], [draggable=true],"
+    "img, canvas, [data-openpilot-drop-zone],"
+    "[role=button], [role=checkbox], [role=radio], [role=combobox],"
+    "[role=textbox], [role=option], [role=menuitem], [role=tab]"
+)
+
+
+def origin(url: str) -> tuple[str, str | None, int]:
+    parts = urlsplit(url)
+    if parts.scheme not in {"http", "https"} or not parts.hostname or parts.username or parts.password:
+        raise PermissionError("Select an HTTP(S) origin without embedded credentials.")
+    return parts.scheme, parts.hostname, parts.port or (443 if parts.scheme == "https" else 80)
+
+
+class Browser:
+    def __init__(self, url: str, *, headless: bool = False):
+        self.url = url
+        self.allowed = origin(url)
+        self.headless = headless
+        self.driver = self.browser = self.context = self.page = None
+        self.frames = {}
+        self.elements: tuple[Element, ...] = ()
+        self.allow_mutation = False
+
+    def in_scope(self, url: str) -> bool:
+        try:
+            return origin(url) == self.allowed
+        except (ValueError, PermissionError):
+            return False
+
+    async def start(self) -> None:
+        from playwright.async_api import async_playwright
+
+        self.driver = await async_playwright().start()
+        try:
+            self.browser = await self.driver.chromium.launch(headless=self.headless, args=["--disable-extensions"])
+            self.context = await self.browser.new_context(
+                accept_downloads=False, service_workers="block",
+            )
+            self.context.set_default_timeout(4000)
+            await self.context.route("**/*", self.route)
+            await self.context.route_web_socket("**/*", lambda socket: socket.close())
+            self.page = await self.context.new_page()
+            await self.page.goto(self.url, wait_until="domcontentloaded")
+        except BaseException:
+            await self.close()
+            raise
+
+    async def route(self, route) -> None:
+        request = route.request
+        if (
+            not self.in_scope(request.url)
+            or request.redirected_from is not None
+            or (request.method not in {"GET", "HEAD"} and not self.allow_mutation)
+        ):
+            await route.abort()
+            return
+        # Playwright can follow redirects without invoking the route handler again.
+        try:
+            response = await route.fetch(max_redirects=0, timeout=7000)
+        except Exception:
+            await route.abort()
+            return
+        try:
+            if 300 <= response.status < 400 and "location" in response.headers:
+                await route.fulfill(status=403, body="Redirect requires a new authorized target.")
+            else:
+                await route.fulfill(response=response)
+        finally:
+            await response.dispose()
+
+    async def close(self) -> None:
+        if self.driver:
+            await self.driver.stop()
+        self.page = self.context = self.browser = self.driver = None
+
+    async def snapshot(self) -> dict:
+        if not self.page or not self.in_scope(self.page.url):
+            raise PermissionError("The browser left its authorized origin.")
+        frames = [frame for frame in self.page.frames if self.in_scope(frame.url)]
+        entries = []
+        self.frames = dict(enumerate(frames[:12]))
+        text = []
+        for index, frame in self.frames.items():
+            text.append(safe_text(await frame.locator("body").inner_text(timeout=1500), 5000))
+            for item in await frame.locator(SELECTOR).evaluate_all(VISIBLE_CONTROLS):
+                name = safe_text(item["name"], 240)
+                entries.append(Element(
+                    ref=f"e{len(entries)}", role=item["role"], name=name,
+                    text=safe_text(item["text"], 500),
+                    value=safe_text(item["value"], 1000) if item["value"] is not None else None,
+                    checked=item["checked"], bounds=item.get("bounds") if index == 0 else None,
+                    risk=item["risk"] or any(
+                        word in name.lower() for word in SENSITIVE_WORDS
+                    ), frame=index,
+                ))
+                if len(entries) == 150:
+                    break
+            if len(entries) == 150:
+                break
+        self.elements = tuple(entries)
+        return {
+            "title": safe_text(await self.page.title(), 240), "url": self.page.url,
+            "elements": self.elements, "text": "\n".join(text)[:12000],
+        }
+
+    async def screenshot(self) -> bytes:
+        if not self.page or not self.in_scope(self.page.url):
+            raise PermissionError("The browser left its authorized origin.")
+        masks = [frame.locator(
+            "input[type=password], input[autocomplete*=password], "
+            "input[autocomplete=one-time-code], input[autocomplete^=cc-]"
+        ) for frame in self.page.frames if self.in_scope(frame.url)]
+        return await self.page.screenshot(
+            type="png", scale="css", timeout=4000, mask=masks,
+        )
+
+    def locator(self, ref: str):
+        element = next((el for el in self.elements if el.ref == ref), None)
+        if not element or not element.name:
+            raise LookupError("Select a named element from the current snapshot.")
+        frame = self.frames[element.frame]
+        if not self.in_scope(frame.url):
+            raise PermissionError("The target frame no longer matches the authorized origin.")
+        if element.role == "draggable":
+            locator = frame.locator("[draggable=true]").and_(frame.get_by_text(element.name, exact=True))
+        elif element.role == "generic":
+            locator = frame.locator("[data-openpilot-drop-zone]").and_(frame.get_by_text(element.name, exact=True))
+        else:
+            locator = frame.get_by_role(element.role, name=element.name, exact=True)
+        return locator
+
+    async def execute(self, action: Action, *, approved: bool) -> Result:
+        target = action.target
+        page = self.page
+        if not page or not self.in_scope(page.url):
+            raise PermissionError("The browser left its authorized origin.")
+        if action.kind == Kind.NAVIGATE:
+            if not target or not target.url or not self.in_scope(target.url):
+                raise PermissionError("Select a URL at the authorized origin.")
+            # Navigate only to same-origin HTTP(S) URLs.
+            await page.goto(target.url, wait_until="domcontentloaded")
+        elif action.kind == Kind.SWITCH_TAB:
+            tabs = [tab for tab in self.context.pages if self.in_scope(tab.url)]
+            if target is None or target.tab is None or target.tab >= len(tabs):
+                raise LookupError("The authorized tab is unavailable.")
+            self.page = tabs[target.tab]
+            await self.page.bring_to_front()
+        elif action.kind == Kind.SCROLL:
+            await page.mouse.wheel(*action.delta)
+        elif target and target.point is not None:
+            if not approved and action.kind != Kind.MOVE_MOUSE:
+                raise PermissionError("Confirm the coordinate action first.")
+            await self._point_action(action)
+        else:
+            if not target or not target.element:
+                raise ValueError("Select a browser element from the current snapshot.")
+            chosen = next((element for element in self.elements if element.ref == target.element), None)
+            if chosen and chosen.risk and not approved:
+                raise PermissionError("The browser operation requires explicit approval.")
+            locator = self.locator(target.element)
+            if await locator.count() != 1 or not await locator.is_visible():
+                raise LookupError("The browser element is missing or ambiguous.")
+            if await locator.evaluate(
+                "(el) => el.matches('input[type=password], input[type=file], "
+                "input[autocomplete*=password], input[autocomplete=one-time-code], input[autocomplete^=cc-]')"
+            ):
+                raise PermissionError("Credential and file inputs require manual interaction.")
+            self.allow_mutation = approved
+            try:
+                await self._interact(action, locator)
+            finally:
+                self.allow_mutation = False
+        return Result(ok=True)
+
+    async def _point_action(self, action: Action) -> None:
+        page = self.page
+        viewport = page.viewport_size
+        if not viewport:
+            raise LookupError("Browser viewport is unavailable.")
+        x = round(action.target.point[0] * (viewport["width"] - 1))
+        y = round(action.target.point[1] * (viewport["height"] - 1))
+        if action.kind == Kind.MOVE_MOUSE:
+            await page.mouse.move(x, y)
+            return
+        if action.kind not in {Kind.CLICK, Kind.DOUBLE_CLICK, Kind.RIGHT_CLICK}:
+            raise PermissionError("Use a visible, structured element for this browser action.")
+        # Coordinate fallback never enables network mutations.
+        clickable = await page.evaluate(
+            """([x,y]) => { const el = document.elementFromPoint(x,y);
+            return !!el && !el.closest('iframe, form, a, [contenteditable], input, textarea, select'); }""", [x, y],
+        )
+        if not clickable:
+            raise PermissionError("Coordinate fallback requires a visible control outside form inputs and links.")
+        await page.mouse.click(x, y, click_count=2 if action.kind == Kind.DOUBLE_CLICK else 1,
+                               button="right" if action.kind == Kind.RIGHT_CLICK else "left")
+
+    async def _interact(self, action: Action, locator) -> None:
+        match action.kind:
+            case Kind.CLICK:
+                await locator.click()
+            case Kind.DOUBLE_CLICK:
+                await locator.dblclick()
+            case Kind.RIGHT_CLICK:
+                await locator.click(button="right")
+            case Kind.TYPE_TEXT:
+                await locator.fill(action.text)
+            case Kind.SELECT:
+                await locator.select_option(label=action.text)
+            case Kind.CHECK:
+                await locator.check()
+            case Kind.UNCHECK:
+                await locator.uncheck()
+            case Kind.PRESS_KEY | Kind.HOTKEY:
+                if any(not key.replace("-", "").isalnum() for key in action.keys):
+                    raise ValueError("Unsupported key.")
+                await locator.press("+".join(action.keys))
+            case Kind.DRAG:
+                if not action.destination or not action.destination.element:
+                    raise ValueError("Select a browser drop target.")
+                dest = self.locator(action.destination.element)
+                if await dest.count() != 1 or not await dest.is_visible():
+                    raise LookupError("The drop target is missing or ambiguous.")
+                await locator.drag_to(dest)
+            case _:
+                raise ValueError("The selected action is unavailable in this browser.")

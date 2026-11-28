@@ -1,0 +1,52 @@
+# Progress
+
+## 2026-11-28 · Terminal setup and preview windows
+
+OpenTUI is the primary interface. The standalone GUI and macOS bundle build were removed. The optional Qt process opens read-only previews for authorized captures and attachments.
+
+- Passed 38 Python tests and three Bun tests on macOS arm64. The Python suite exercised Chromium, a real OpenTUI PTY and both image and text previews with Qt offscreen. Ruff, Oxlint, TypeScript, `pip check` and the Python wheel build passed.
+- Queried the live Ollama library and registry for Qwen 3.5 variants and model size. In a temporary data directory, installed from the cached official Ollama 0.40.19 archive, checked the pinned digest and started the real server on loopback.
+- Selected `qwen2.5:0.5b` using the OpenTUI menu with cached weights. The worker saved Local Only routing, a direct inference probe confirmed working structured output and exiting the TUI stopped the managed server.
+- Automated tests cover rejecting an altered archive, missing download approval, a failed model download and selecting a remote or embedding-only model. The integration run reused the archive and weights. A fresh model download and Intel macOS still need live verification.
+
+## 2026-11-28 · Development preview
+
+The results below describe the earlier preview, before the standalone GUI was removed.
+
+The working directory started with an untracked brief and an empty local Git history. The public repository contained one README commit on `main`. The local branch preserves that history. The private brief is ignored.
+
+### Implemented and exercised
+
+| Area | Verification |
+| --- | --- |
+| Runtime | Versioned JSON-RPC, session records, action validation, retry limits, scoped filesystem, checkpoints, terminal streaming and cancellation. Tests use real subprocesses, including a manual POSIX PTY. |
+| Browser | Actual Chromium completed the twenty-question local fixture, including control verification, drag and drop, ordering and submission. Test code supplied the answers. Approval policy and injection resistance were checked separately. |
+| Desktop and OpenTUI | Actual PTY render, command palette and IPC. PySide6 was started offscreen. Qt WebEngine loaded the Vite Home, the supplied logo, local dashboard data and its Qt bridge. The desktop Database tab displayed a real SQLite result. |
+| Files | Actual decoders passed PNG signature, HEIC, SVG and ICO tests. Tested compare, JPEG conversion, Office XML text, invalid image and blocked SVG and archive inputs. |
+| SQLite | Tested the temporary database, schema access, query results, plans and row limits. The engine denied writes, attachment of another database and extension loading. |
+| Models | Named profiles, scope-aware routing, local-only policy, role-based verification and a separate vision probe. Unit tests cover routing without and with explicit cloud permission. |
+| Source setup | CLI installation plan and dependency versions verified. The source installer asks before writing its own environment. A standalone signed installer has yet to be verified on a clean machine. |
+| Editorial workflow | OpenCode 1.19.6 discovered the project copy of No AI Slop. The skill and evaluation checklist come from commit `000650b156983f5159695b441477f4e63b25dc85`. |
+
+The full verification run passed 33 Python tests with Chromium and both Qt paths enabled, plus three Bun tests. Ruff, Oxlint, TypeScript checks and the Vite build passed. The Python wheel built and `pip check` found no broken requirements. The local PyInstaller macOS bundle started its IPC worker, answered a SQLite query and decoded SVG through the bundled file worker. The bundle contains the desktop web assets and design tokens.
+
+### Live model and hardware
+
+Tested macOS arm64, Python 3.12.16, 16 GiB RAM, Bun 1.4.5 and Ollama 0.40.19. The Ollama process listened on loopback with its cloud features disabled. `qwen2.5:0.5b` Q4_K_M passed three structured connection probes, each reporting 37 tokens. Observed round-trip times were 0.102, 0.051 and 0.048 seconds in this local run. These measurements are for the probe only.
+
+The same model proposed a file-existence completion claim, but the independent semantic verification step rejected the result. The agent paused and the non-interactive CLI stopped. This run did not verify autonomous task completion. Live cloud and multimodal-model checks remain open.
+
+The macOS launcher reported both Screen Recording and Accessibility unavailable. Physical capture, mouse, keyboard and the global stop shortcut require a test on a permissioned GUI session.
+
+### Errors found during verification
+
+- The initial Chromium test found ambiguous text locators for drag targets. Using the observed draggable or drop-zone category fixed the test.
+- The first desktop smoke test found a method name that overrode Qt's event handler. Renaming the IPC notification handler fixed startup.
+- Offscreen Qt WebEngine could lose the GPU context. The offscreen verification uses software rendering while retaining normal sandbox settings.
+- SQLite emitted a table-level read authorization callback with no database name. The read policy now accepts that engine case and still denies external attachment and mutation.
+- The first bundle smoke test found missing design tokens. The macOS recipe now packages them explicitly and the smoke test passes.
+- The dependency audit flagged Pillow 12.3.0. The project uses Pillow 13.0.0. The subsequent pinned-package audit reported no known vulnerabilities.
+
+### Open work
+
+Remote and writable database adapters, LSP, plugin loading, parallel multi-agent orchestration, local embeddings, broad engineering formats, native Linux and Windows desktop control, and signed distribution. The [roadmap](ROADMAP.md) lists the order of work.

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="340" height="170" viewBox="0 0 340 170">
+  <rect width="340" height="170" rx="8" fill="#ecf5f2"/>
+  <path d="M27 20V135H321" fill="none" stroke="#465e59"/>
+  <g fill="#237565"><rect x="60" y="86" width="48" height="49"/><rect x="146" y="36" width="48" height="99"/><rect x="232" y="64" width="48" height="71"/></g>
+  <g fill="#243933" font-size="14" font-family="system-ui"><text x="80" y="155">A</text><text x="166" y="155">B</text><text x="252" y="155">C</text></g>
+</svg>
