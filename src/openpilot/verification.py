@@ -1,6 +1,8 @@
 import json
+from typing import Literal
 
-from .models import ContextSnapshot, Expectation, Result
+from .models import Action, ContextSnapshot, Expectation, Kind, Model, Result
+from .recovery import UNCERTAIN, selected
 
 
 def check(expected: Expectation, before: ContextSnapshot, after: ContextSnapshot, result: Result) -> bool:
@@ -8,7 +10,9 @@ def check(expected: Expectation, before: ContextSnapshot, after: ContextSnapshot
         return False
     element = next((item for item in after.elements if item.ref == expected.element), None)
     old = next((item for item in before.elements if item.ref == expected.element), None)
-    if old and element and (old.name, old.role, old.frame) != (element.name, element.role, element.frame):
+    if old and old.identity and before.document == after.document:
+        element = next((item for item in after.elements if item.identity == old.identity), None)
+    elif old and element and (old.name, old.role, old.frame) != (element.name, element.role, element.frame):
         return False
     value = expected.value
     match expected.kind:
@@ -38,3 +42,19 @@ def check(expected: Expectation, before: ContextSnapshot, after: ContextSnapshot
             observed = "\n".join((after.text, after.title, after.workspace, attachments, database, recorded, *after.files))
             return isinstance(value, str) and bool(value.strip()) and value in observed
     return False
+
+
+def needs_review(profile: str, action: Action, context: ContextSnapshot, retries: int) -> bool:
+    if profile == "fast":
+        return False
+    control = selected(context, action.target.element if action.target else None)
+    sensitive = action.risk != "ordinary" or bool(control and control.risk)
+    substantive = action.kind in {Kind.TYPE_TEXT, Kind.SELECT, Kind.NAVIGATE, Kind.DRAG}
+    if profile == "thorough":
+        return action.kind not in {Kind.WAIT, Kind.INSPECT_BROWSER, Kind.MOVE_MOUSE, Kind.SCROLL}
+    return sensitive or substantive or (profile == "auto" and retries > 0 and action.kind in UNCERTAIN)
+
+
+class Review(Model):
+    decision: Literal["approve", "revise", "block"]
+    issue: Literal["none", "goal", "target", "value", "evidence", "scope", "ambiguity"]

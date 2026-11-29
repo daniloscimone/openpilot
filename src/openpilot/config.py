@@ -64,6 +64,9 @@ class ProviderConfig(Model):
 class Settings(Model):
     reasoning: ProviderConfig = Field(default_factory=ProviderConfig)
     computer_api: str | None = None
+    computer_surface: Literal["auto", "browser", "screen"] = "auto"
+    web_search: bool = False
+    bookmarks: dict[str, str] = Field(default_factory=dict, max_length=100)
     vision: ProviderConfig | None = None
     provider_profiles: dict[str, ProviderConfig] = Field(default_factory=dict, max_length=16)
     model_roles: dict[str, str] = Field(default_factory=dict, max_length=5)
@@ -83,6 +86,8 @@ class Settings(Model):
     max_retries: int = Field(default=3, ge=1, le=5)
     max_tokens: int = Field(default=100_000, ge=256, le=2_000_000)
     emergency_modifiers: Literal["cmd-alt-shift", "ctrl-alt-shift"] = "cmd-alt-shift"
+    verification: Literal["auto", "fast", "balanced", "thorough"] = "balanced"
+    verbose: Literal["off", "normal", "detailed"] = "normal"
     activity_logging: bool = True
     screen_context: bool = True
     confirm_before_submit: Literal[True] = True

@@ -67,7 +67,7 @@ def test_opentui_model_picker_and_ipc(tmp_path, entrypoint):
                     if error.errno != errno.EIO:
                         raise
                     break
-        assert process.wait(timeout=2) == 0
+        assert process.wait(timeout=2) == 0, bytes(raw[-1600:])
     finally:
         if process.poll() is None:
             process.kill()

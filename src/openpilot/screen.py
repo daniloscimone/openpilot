@@ -112,9 +112,11 @@ class Screen(Desktop):
         image = bytes(bitmap.representationUsingType_properties_(NSBitmapImageFileTypePNG, {}))
         front = NSWorkspace.sharedWorkspace().frontmostApplication()
         self.focus = front.processIdentifier() if front else None
+        window = next((item for item in windows() if item["pid"] == self.focus), None)
+        elements = self.accessibility(window) if window and front.bundleIdentifier() not in BLOCKED_APPS else ()
         return {
             "window": None, "title": "", "application": safe_text(front.localizedName() or "") if front else "",
-            "cursor": self.position, "image": image, "elements": (),
+            "cursor": self.position, "image": image, "elements": elements,
             "text": await asyncio.to_thread(ocr, image),
             "window_bounds": tuple(self.bounds[key] for key in ("X", "Y", "Width", "Height")),
         }
@@ -168,8 +170,26 @@ class Screen(Desktop):
         if action.kind in {Kind.TYPE_TEXT, Kind.PRESS_KEY}:
             await self.keyboard(action)
             return Result(ok=True)
+        if action.kind == Kind.CLICK and action.target and action.target.element:
+            import ApplicationServices as ax
+
+            self.input_target(None)
+            node = self.ax_elements.get(action.target.element)
+            if node is None or self.ax_value(node, "AXRole") not in {
+                "AXButton", "AXCheckBox", "AXRadioButton", "AXMenuItem",
+            }:
+                raise LookupError("The focused accessibility control is unavailable.")
+            if ax.AXUIElementPerformAction(node, "AXPress"):
+                raise LookupError("macOS could not press the accessibility control.")
+            return Result(ok=True)
 
         point = self.point(action.target.point) if action.target and action.target.point else self.position
+        if action.kind == Kind.SCROLL and not (action.target and action.target.point):
+            window = next((item for item in windows() if item["pid"] == self.focus), None)
+            if not window:
+                raise LookupError("The focused application has no visible window.")
+            bounds = window["bounds"]
+            point = int(bounds["X"] + bounds["Width"] / 2), int(bounds["Y"] + bounds["Height"] / 2)
         point = self._require_point(point)
         target = self.input_target(point)
         pid, _ = target

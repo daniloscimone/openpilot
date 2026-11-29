@@ -8,7 +8,7 @@ from .models import Scope, State
 
 ACTIVE = {
     State.OBSERVING, State.PLANNING, State.EXECUTING, State.VERIFYING,
-    State.RECOVERING, State.PAUSED, State.WAITING_CONFIRMATION,
+    State.RECOVERING, State.REPLANNING, State.PAUSED, State.WAITING_CONFIRMATION,
 }
 
 
@@ -71,6 +71,16 @@ class Sessions:
             "ORDER BY seq DESC LIMIT ?) ORDER BY seq", (ident, limit),
         )
         return [{"kind": row["kind"], **json.loads(row["data"])} for row in rows]
+
+    def action_journal(self, ident: str) -> dict[str, str]:
+        rows = self.db.execute(
+            "SELECT data FROM events WHERE session=? AND kind='action.journal' ORDER BY seq", (ident,),
+        )
+        journal = {}
+        for row in rows:
+            record = json.loads(row["data"])
+            journal[record["key"]] = record["outcome"]
+        return journal
 
     def list(self, query: str = "") -> list[dict]:
         rows = self.db.execute(

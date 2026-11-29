@@ -13,3 +13,5 @@ Use `openpilot.` in user-facing copy and `openpilot` as the canonical executable
 Keep the terminal as the primary interface. Qt is optional and opens read-only previews on request. Keep motion interruptible and decorative states out of the operating logic. Use captured software screens and recorded metrics in project materials.
 
 Before pushing project changes to GitHub, increment the project version in `pyproject.toml` and `src/openpilot/__init__.py`, update the changelog and verify the new version through the CLI.
+
+Use loopback fixtures to reproduce browser regressions. NetAcad checks are limited to public navigation and sign-in discovery. Separate model review, tool dispatch and evidence of an outcome. Keep uncertain effects in the session journal across cancellation and resume. Document which checks used real inference or real hardware.

@@ -14,6 +14,7 @@ const frameLimit = 24 * 1024 * 1024
 const timeouts: Record<string, number> = {
   "local.install": 30 * 60_000, "local.pull": 30 * 60_000, "model.install": 30 * 60_000,
   "provider.test": 10 * 60_000, "provider.benchmark": 15 * 60_000,
+  "objective.submit": 4 * 60_000, "model.benchmark": 12 * 60_000,
 }
 
 export class Ipc {

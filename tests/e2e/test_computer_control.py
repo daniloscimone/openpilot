@@ -42,16 +42,21 @@ async def test_single_request_opens_answers_and_submits_with_a_virtual_pointer(t
     )))
 
     async def respond(self, system, user, image=None, **kwargs):
+        if system.startswith("Classify the trusted computer request."):
+            return Reply('{"surface":"browser","operation":"act","destination":null}', 2)
+        if system.startswith("Independently review"):
+            assert json.loads(user)["proposal"]["kind"] == "click"
+            return Reply('{"decision":"approve","issue":"none"}', 2)
         assert "trusted_tools" in system or "Verify the complete" in system
         assert len(system) < 2400 and len(user) < 4000
         data = json.loads(user)
-        assert data["trusted_objective"] == "fai il test"
+        assert data["trusted_objective"] == objective
         assert not {"terminal.execute", "filesystem.write", "request_confirmation"} & set(data["trusted_tools"])
         obs = data["untrusted_observation"]
         assert "Previous module" not in obs["text"]
         assert "Remaining time" not in obs["text"]
         if "Verify the complete" in system:
-            assert any(item.get("control") == "Submit" and item["action"] == "click" and item["verified"]
+            assert any(item.get("control") == "Submit" and item["action"] == "click" and item["executed"]
                        for item in data["untrusted_action_results"])
             return Reply('{"met":true,"report":"Quiz inviato."}', 2)
         if "Quiz submitted" in obs["text"]:

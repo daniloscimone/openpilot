@@ -1,15 +1,17 @@
 # Local protocol
 
-OpenTUI launches `python -m openpilot.ipc` with stdin and stdout connected to pipes. The worker opens no port. Each message is a UTF-8 JSON line with `jsonrpc: "2.0"` and `version: 1`. The frame version stays the same in openpilot. 0.2. Replies carry the request ID and a `result` or `error`. Notifications carry `method` and `params` with no ID.
+OpenTUI launches `python -m openpilot.ipc` with stdin and stdout connected to pipes. The worker opens no port. Each message is a UTF-8 JSON line with `jsonrpc: "2.0"` and `version: 1`. The frame version stays the same in openpilot. 0.3. Replies carry the request ID and a `result` or `error`. Notifications carry `method` and `params` with no ID.
 
 ## Computer control
 
 - `system.hello` and `agent.status` return the app version, model and task state.
-- `objective.submit` takes `objective` and optionally `surface`, which defaults to `"browser"` and also accepts `"screen"`. It returns a task `id` and `surface`, or `handled: "browser"` for an open-only request.
+- `objective.submit` takes `objective` and optionally `surface`, which defaults to `"auto"` and also accepts `"browser"` or `"screen"`. It returns a task `id` and `surface`, or `handled: "browser"` for an open-only request.
 - `agent.stop` cancels an active task or browser launch.
 - `agent.state` reports task progress and the final report. `agent.action` reports the action kind, reason and route. `agent.context` reports the visible app or site. `browser.state` reports browser startup. `computer.pointer` reports normalized coordinates `x` and `y` on a `surface`.
 
-The 0.2 worker accepts the methods above, model setup, `system.doctor` and `system.update`. Earlier 0.1 scope, workspace, terminal, database and approval methods return an error. Close stdin to shut down the worker and its processes.
+The 0.3 worker accepts the methods above, model setup, `system.doctor` and `system.update`. Earlier 0.1 scope, workspace, terminal, database and approval methods return an error. Close stdin to shut down the worker and its processes.
+
+`agent.activity` notifications contain the session and task IDs, agent, UTC timestamp, event, status, elapsed seconds and operation metadata. `model.request` reports provider, model and available stream timing and token counts. Context capture, dispatch, review, verified outcomes and recovery have separate events. `computer.trace` returns the recent operational events for the requested session. `computer.resume` resumes an incomplete browser session after validating its origin. `computer.recheck` checks recorded evidence on the current document.
 
 ## Model setup
 

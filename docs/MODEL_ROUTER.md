@@ -1,7 +1,11 @@
-# Model router
+# Model routing
 
-Use `/routing manual`, `automatic`, `local-only`, `local-first` or `cloud-only`. Manual starts with the selected reasoning configuration. Automatic can select a named profile for a coding, database or general task. Bind roles with `/providers role <profile> <general|coding|database|vision|verification>`.
+| Policy | Selection |
+| --- | --- |
+| Manual | Use the model selected by the user. |
+| Automatic | Reuse a selected local model or look for a fitting installed model. If configured, an authorized API model can remain available. |
+| Local First | Prefer an installed local model. An already selected and authorized API model may be used when no candidate fits. |
+| Local Only | Keep inference on loopback. Refuse Ollama tags whose weights are remote. |
+| Cloud Only | Require the API endpoint and model the user selected for computer use. |
 
-Vision requires a passed probe. Verification can use a different eligible profile. All routes enforce the current session's cloud consent. Local Only filters primary, vision and verification profiles to loopback endpoints. The activity feed records the resolved provider, model and role.
-
-Automatic selection uses capabilities and role preferences. Cost-ranked routing, benchmark-based ranking and provider failover are pending.
+Set the policy with `/router`. An explicit address and other deterministic operations do not require inference. Set `/model vision TAG` or `/model verifier TAG` to use a second installed local model. Inference for these roles runs sequentially. The configured planner remains the default reviewer. [Compatibility tests](MODEL_COMPATIBILITY.md)

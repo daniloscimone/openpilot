@@ -37,6 +37,8 @@ class State(StrEnum):
     EXECUTING = "EXECUTING"
     VERIFYING = "VERIFYING"
     RECOVERING = "RECOVERING"
+    REPLANNING = "REPLANNING"
+    BLOCKED = "BLOCKED"
     PAUSED = "PAUSED"
     WAITING_CONFIRMATION = "WAITING_CONFIRMATION"
     COMPLETED = "COMPLETED"
@@ -60,6 +62,7 @@ class Kind(StrEnum):
     CHECK = "check_checkbox"
     UNCHECK = "uncheck_checkbox"
     NAVIGATE = "navigate"
+    BACK = "go_back"
     SWITCH_TAB = "switch_tab"
     WAIT = "wait"
     VERIFY = "verify"
@@ -171,6 +174,7 @@ class Element(Model):
     checked: bool | None = None
     risk: bool = False
     frame: int = 0
+    identity: str = Field(default="", exclude=True, repr=False)
     bounds: tuple[Coordinate, Coordinate, Coordinate, Coordinate] | None = None
 
 
@@ -193,6 +197,7 @@ class ContextSnapshot(Model):
     files: tuple[str, ...] = ()
     terminal: str = ""
     image: bytes | None = Field(default=None, exclude=True, repr=False)
+    document: str = Field(default="", exclude=True, repr=False)
     screen_hash: str = Field(default="", exclude=True, repr=False)
 
 

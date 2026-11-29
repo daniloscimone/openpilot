@@ -25,6 +25,7 @@ class ContextEngine:
         self.attachments = attachments
         self.database = database
         self.focused_browser = focused_browser
+        self.omit_desktop_pixels = False
         self.last_snapshot: ContextSnapshot | None = None
 
     async def capture(self, terminal: str = "", *, image: bool = False) -> ContextSnapshot:
@@ -46,6 +47,8 @@ class ContextEngine:
                 fields[key] = data[key]
             if "browser" not in sources:
                 fields.update(data)
+                if self.omit_desktop_pixels:
+                    fields.pop("image", None)
                 fields["point_source"] = "desktop"
             else:
                 fields["text"] = fields["text"] + "\n" + data["text"]

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 development preview
+
+- Select the browser or screen automatically and initialize it before planning. Open bare domains and reuse the current page. Verify public sign-in destinations and hand authentication back to the user.
+- Track browser documents and controls through DOM changes. Re-observe after a recoverable failure and record uncertain effects before retry or resume.
+- Review material actions before execution and verify visible results afterward. Show live model activity, action outcomes, recoveries and a local trace in OpenTUI.
+- Discover installed Ollama models, estimate hardware fit and test compatibility. Stream Ollama replies with separate waiting and idle deadlines and recover from incompatible output formats.
+- Verify Python, OpenTUI, both launchers and the tag during release. Support atomic activation of verified release assets in an existing managed POSIX installation.
+
 ## 0.2.1 development preview
 
 - Reduce browser prompts to the visible content and relevant controls. Vision models request a screenshot when they need one, and openpilot. resizes that image before sending it.

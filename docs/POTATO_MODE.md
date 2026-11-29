@@ -1,5 +1,5 @@
-# Potato profile
+# Potato mode
 
-Use `/routing profile potato` to request a 3,072-token Ollama context and unload after requests. Keep one local model active at a time. The automatic resource profile caps the context on low free memory.
+Set `/profile potato` to reduce the Ollama context budget and release idle models sooner. The agent plans browser actions from compact visible text and controls. It uses OCR and Accessibility where the macOS adapter provides them. Visual tasks may still require a multimodal model.
 
-Prefer selective file reads and narrow objectives for small models. The hardware profile controls resource use. The evidence requirement for finishing a task stays the same. Read [Benchmarks](BENCHMARKS.md) for the measured probe and task outcomes.
+Check `/model recommend` against the current memory budget. If a model does not fit, choose a smaller installed model, free memory or run a simpler task. The router respects `local-only` and model downloads require authorization.

@@ -2,8 +2,10 @@ import {
   BoxRenderable, type KeyEvent, ScrollBoxRenderable, TextareaRenderable, TextRenderable,
   createCliRenderer,
 } from "@opentui/core"
+import { CommandRegistry } from "./commands"
 import { Ipc } from "./ipc"
 import { localSetup } from "./local-setup"
+import { registerModelCommands } from "./model-center"
 
 interface Status {
   version: string
@@ -12,6 +14,11 @@ interface Status {
   language: "it" | "en"
   busy: boolean
   browser_opening: boolean
+  initializing: boolean
+  surface: Surface
+  tokens: number
+  verification: string
+  verbose: string
 }
 interface Dialog {
   title: string
@@ -19,34 +26,44 @@ interface Dialog {
   next?: (value: string) => Promise<void>
   secret: boolean
   value: string
+  confirmation?: string
 }
 interface Entry { text: string; tone: string }
-type Surface = "browser" | "screen"
+type Surface = "auto" | "browser" | "screen"
 
 const color = {
-  canvas: "#101719", panel: "#192428", input: "#223136",
-  text: "#EDF4F0", muted: "#A4B9B7", accent: "#7AFFC9", error: "#FFAB9C",
+  canvas: "#000000", panel: "#111111", input: "#1E1E20",
+  text: "#F5F5F5", muted: "#A5A5A9", accent: "#DEDEE1", error: "#FFAB9C",
 }
 const stateLabels: Record<string, [string, string]> = {
   OBSERVING: ["Osservo", "Observing"], PLANNING: ["Scelgo l’azione", "Choosing action"],
   EXECUTING: ["In corso", "Working"], VERIFYING: ["Verifico", "Verifying"],
-  RECOVERING: ["Riprovo", "Retrying"], COMPLETED: ["Completato", "Completed"],
+  RECOVERING: ["Recupero", "Recovering"], REPLANNING: ["Aggiorno il piano", "Replanning"],
+  WAITING_CONFIRMATION: ["Attendo conferma", "Waiting for approval"],
+  BLOCKED: ["Bloccato", "Blocked"], PAUSED: ["In pausa", "Paused"], COMPLETED: ["Completato", "Completed"],
   STOPPED: ["Interrotto", "Stopped"], FAILED: ["Interrotto", "Failed"],
 }
 const renderer = await createCliRenderer({ exitOnCtrlC: false, useMouse: true, backgroundColor: color.canvas })
 const ipc = new Ipc(notify)
+const commands = new CommandRegistry()
 const entries: Entry[] = []
+let renderedEntries: TextRenderable[] = []
+let welcome: TextRenderable[] = []
 let status: Status | undefined
 let root: BoxRenderable | undefined
 let scroll: ScrollBoxRenderable | undefined
 let input: TextareaRenderable | undefined
 let progress: TextRenderable | undefined
+let modelDisplay: TextRenderable | undefined
 let dialog: Dialog | undefined
 let draft = ""
 let phase = ""
 let target = ""
 let action = ""
-let surface: Surface = "browser"
+let surface: Surface = "auto"
+let tokens: number | undefined
+let telemetry = ""
+let started = 0
 let active = false
 let closing = false
 let closed = false
@@ -66,9 +83,17 @@ function text(parent: BoxRenderable | ScrollBoxRenderable, content: string, fg =
 }
 
 function message(value: string, tone = color.text) {
-  entries.push({ text: safe(value), tone })
+  if (closing) return
+  const entry = { text: safe(value), tone }
+  entries.push(entry)
   if (entries.length > 80) entries.shift()
-  draw()
+  if (!dialog && scroll) {
+    for (const line of welcome) line.destroyRecursively()
+    welcome = []
+    renderedEntries.push(text(scroll, entry.text, entry.tone))
+    if (renderedEntries.length > 80) renderedEntries.shift()?.destroyRecursively()
+  }
+  updateProgress()
 }
 
 function prompt(title: string, body: string, next?: Dialog["next"], secret = false) {
@@ -77,17 +102,18 @@ function prompt(title: string, body: string, next?: Dialog["next"], secret = fal
 }
 
 function updateProgress() {
-  if (active && surface === "screen") {
-    if (progress) progress.content = t("Schermo · In corso", "Screen · Working")
-    return
-  }
+  if (closing) return
   const label = phase || t("Pronto", "Ready")
-  if (progress) progress.content = [label, target, action].filter(Boolean).join("  ·  ")
+  const elapsed = active && started ? `${Math.floor((performance.now() - started) / 1000)} s` : ""
+  if (progress) progress.content = [label, target, action, telemetry, tokens == null ? "" : `${tokens} tok`, elapsed]
+    .filter(Boolean).join("  ·  ")
 }
 
 function draw() {
   if (closing) return
   root?.destroyRecursively()
+  renderedEntries = []
+  welcome = []
   input = undefined
   root = new BoxRenderable(renderer, {
     width: "100%", height: "100%", flexDirection: "column", gap: 1,
@@ -99,8 +125,8 @@ function draw() {
   root.add(header)
   text(header, renderer.width < 58 ? "openpilot." : `openpilot.  ${status?.version ?? ""}`, color.accent)
   const model = status?.model ? `${status.provider} / ${safe(status.model)}` : t("Scegli modello", "Choose model")
-  const modelLabel = text(header, `${model.slice(0, Math.max(12, renderer.width - 24))}  ⌃O`, color.muted)
-  modelLabel.onMouseDown = () => interact(selectModel())
+  modelDisplay = text(header, `${model.slice(0, Math.max(12, renderer.width - 24))}  ⌃O`, color.muted)
+  modelDisplay.onMouseDown = () => interact(selectModel())
 
   const work = new BoxRenderable(renderer, {
     backgroundColor: color.panel, flexGrow: 1, minHeight: 0, flexDirection: "column", paddingX: 2, paddingY: 1,
@@ -117,11 +143,11 @@ function draw() {
     text(scroll, dialog.title, color.accent)
     text(scroll, `\n${dialog.body}`)
   } else if (entries.length) {
-    for (const entry of entries) text(scroll, entry.text, entry.tone)
+    for (const entry of entries) renderedEntries.push(text(scroll, entry.text, entry.tone))
   } else {
-    text(scroll, t("Che cosa vuoi aprire o fare?", "What would you like to open or do?"))
-    text(scroll, t("Prova «Apri NetAcad» oppure «Visita https://example.org».",
-      "Try “Open NetAcad” or “Visit https://example.org”."), color.muted)
+    welcome.push(text(scroll, "Your computer. Your agent."))
+    welcome.push(text(scroll, t("Prova «Apri NetAcad» oppure «Visita https://example.org».",
+      "Try “Open NetAcad” or “Visit https://example.org”."), color.muted))
   }
 
   const composer = new BoxRenderable(renderer, {
@@ -151,13 +177,44 @@ function draw() {
   }
 
   const hints = dialog ? t("Invio Seleziona    Esc Indietro", "Enter Select    Esc Back")
-    : t("Invio Browser   Ctrl+D Schermo   Ctrl+O Modello   Ctrl+C Stop   Ctrl+Q Esci",
-        "Enter Browser   Ctrl+D Screen   Ctrl+O Model   Ctrl+C Stop   Ctrl+Q Quit")
+    : t(`Invio ${status?.surface ?? "auto"}   Ctrl+D Schermo   Ctrl+O Modello   Ctrl+P Comandi   Ctrl+C Stop`,
+        `Enter ${status?.surface ?? "auto"}   Ctrl+D Screen   Ctrl+O Model   Ctrl+P Commands   Ctrl+C Stop`)
   text(root, hints, color.muted)
 }
 
 function notify(method: string, data: Record<string, unknown>) {
+  if (closing) return
   switch (method) {
+    case "task.phase": {
+      const phases: Record<string, [string, string]> = {
+        understanding: ["Comprendo la richiesta", "Understanding the request"],
+        resolving: ["Cerco la destinazione", "Resolving the destination"],
+        initializing: ["Avvio la superficie", "Starting the surface"],
+        login: ["Cerco l’accesso", "Finding sign-in"],
+      }
+      phase = phases[String(data.phase)]?.[status?.language === "en" ? 1 : 0] ?? ""
+      if (data.surface === "screen" || data.surface === "browser") surface = data.surface
+      updateProgress()
+      break
+    }
+    case "model.request": {
+      const stages: Record<string, [string, string]> = {
+        waiting: ["Attendo il modello", "Waiting for model"],
+        generating: ["Generazione", "Generating"],
+        retrying: ["Provo un formato compatibile", "Trying a compatible format"],
+        benchmark: ["Verifica modello", "Model test"],
+      }
+      telemetry = stages[String(data.phase)]?.[status?.language === "en" ? 1 : 0] ?? ""
+      if (data.model && modelDisplay) {
+        modelDisplay.content = `${safe(data.provider || status?.provider)} / ${safe(data.model)}  ⌃O`
+      }
+      if (data.phase === "complete" && typeof data.input_tokens === "number"
+          && typeof data.output_tokens === "number") {
+        tokens = (tokens ?? 0) + data.input_tokens + data.output_tokens
+      }
+      updateProgress()
+      break
+    }
     case "browser.state":
       phase = data.opening ? t("Apro il browser", "Opening browser") : ""
       updateProgress()
@@ -175,13 +232,56 @@ function notify(method: string, data: Record<string, unknown>) {
       action = safe(data.reason).split("\n")[0]
       updateProgress()
       break
+    case "agent.confirmation": {
+      const id = safe(data.id)
+      prompt(t("Conferma azione", "Confirm action"),
+        `${safe(data.tool)} · ${safe(data.action)} · ${target}\n` +
+        t("Scrivi sì per autorizzare. Invio rifiuta.", "Type yes to approve. Enter declines."),
+        async value => {
+          await ipc.call("agent.approve", { id, allow: ["sì", "yes"].includes(value.toLowerCase()) })
+        },
+      )
+      if (dialog) dialog.confirmation = id
+      break
+    }
+    case "agent.confirmation_closed":
+      if (dialog?.confirmation === data.id) {
+        dialog = undefined
+        draw()
+      }
+      break
+    case "agent.activity": {
+      if (status?.verbose === "off") break
+      const event = String(data.event)
+      const detail = (data.metadata || {}) as Record<string, unknown>
+      const tool = [detail.tool, detail.action].filter(Boolean).map(safe).join(" · ")
+      let label = ""
+      if (event === "action.started") label = t("Eseguo", "Executing")
+      else if (event === "verification.started") label = t("Riesamino l’azione", "Reviewing the action")
+      else if (event === "recovery.started") label = t("Recupero", "Recovering")
+      else if (event === "action.completed" && data.status === "verified") label = t("Risultato verificato", "Result verified")
+      else if (event === "verification.completed" && data.status === "returned") label = t("Azione da correggere", "Action needs revision")
+      else if (status?.verbose === "detailed" && event !== "task.finished") label = event
+      if (label) {
+        const more = detail.code ? [safe(detail.code), `#${safe(detail.attempt)}`] : []
+        message(`  ${[label, tool, ...more, `${safe(data.elapsed)}s`].filter(Boolean).join(" · ")}`, color.muted)
+      }
+      break
+    }
     case "agent.state": {
       const state = String(data.state)
       phase = stateLabels[state]?.[status?.language === "en" ? 1 : 0] ?? ""
-      if (["FAILED", "COMPLETED", "STOPPED"].includes(state)) {
+      if (typeof data.tokens === "number" && data.tokens > 0) tokens = Math.max(tokens ?? 0, data.tokens)
+      if (state === "EXECUTING" || state === "VERIFYING") telemetry = ""
+      if (["FAILED", "BLOCKED", "COMPLETED", "STOPPED"].includes(state)) {
         active = false
         action = ""
-        message(`  ${safe(data.report)}\n`, state === "FAILED" ? color.error : color.text)
+        const counts = [
+          t(`Tentativi ${safe(data.actions)}`, `Attempts ${safe(data.actions)}`),
+          t(`verificati ${safe(data.verified ?? 0)}`, `verified ${safe(data.verified ?? 0)}`),
+          t(`recuperi ${safe(data.recoveries ?? 0)}`, `recoveries ${safe(data.recoveries ?? 0)}`),
+        ].join(" · ")
+        message(`  ${safe(data.report)}\n  ${counts}\n`, ["FAILED", "BLOCKED"].includes(state) ? color.error : color.text)
       } else updateProgress()
       break
     }
@@ -258,16 +358,25 @@ async function submit(value: string, destination: Surface) {
   surface = destination
   active = true
   phase = t("Avvio", "Starting")
+  started = performance.now()
+  tokens = undefined
+  telemetry = ""
   action = target = ""
   message(`› ${value}`, color.accent)
   try {
-    const result = await ipc.call<{ handled?: string; browser_warning?: string }>("objective.submit",
+    const result = await ipc.call<{ handled?: string; browser_warning?: string; browser_message?: string }>("objective.submit",
       { objective: value, surface })
     if (result.handled === "browser") {
       active = false
       phase = ""
-      message(result.browser_warning || t("  Browser aperto.\n", "  Browser opened.\n"),
+      message(result.browser_warning || result.browser_message || t("  Browser aperto.\n", "  Browser opened.\n"),
         result.browser_warning ? color.error : color.text)
+    }
+    if (result.handled === "stopped") {
+      active = false
+      phase = t("Interrotto", "Stopped")
+      telemetry = ""
+      updateProgress()
     }
   } catch (error) {
     active = false
@@ -277,18 +386,19 @@ async function submit(value: string, destination: Surface) {
 }
 
 async function stop() {
-  if (active) {
-    const current = await ipc.call<Status>("agent.stop")
-    if (!current.busy && !current.browser_opening) {
-      active = false
-      updateProgress()
-    }
+  const current = await ipc.call<Status>("agent.stop")
+  if (closing) return
+  if (!current.busy && !current.browser_opening && !current.initializing) {
+    active = false
+    telemetry = ""
+    updateProgress()
   }
 }
 
 async function close() {
   if (closing) return
   closing = true
+  clearInterval(ticking)
   renderer.destroy()
   await ipc.close()
 }
@@ -300,11 +410,88 @@ function showError(error: unknown) {
 function interact(result: Promise<unknown>) { void result.catch(showError) }
 function consume(key: KeyEvent) { key.preventDefault(); key.stopPropagation() }
 
+registerModelCommands(commands, {
+  ipc, prompt, t, choose: selectModel, refresh,
+  local: () => localSetup(ipc, prompt, message, refresh, t),
+})
+for (const mode of ["auto", "browser", "screen"] as const) {
+  commands.register({ name: mode, category: "Computer", description: t("Imposta superficie", "Set surface"),
+    async run(args) {
+      if (args) return submit(args, mode)
+      status = await ipc.call<Status>("computer.preferences", { computer_surface: mode })
+      draw()
+    } })
+}
+for (const [name, method] of [["context", "computer.context"], ["status", "agent.status"], ["doctor", "system.doctor"],
+  ["repair", "system.doctor"], ["update", "system.update"], ["sessions", "sessions.list"]] as const) {
+  commands.register({ name, category: "Agent", description: method, async run() {
+    prompt(name, JSON.stringify(await ipc.call(method), null, 2))
+  } })
+}
+commands.register({ name: "resume", aliases: ["retry"], category: "Sessions", description: t("Riprendi un’attività", "Resume a task"),
+  async run(id) {
+    active = true
+    started = performance.now()
+    try {
+      await ipc.call("computer.resume", { id: id || undefined })
+    } catch (error) {
+      active = false
+      updateProgress()
+      throw error
+    }
+  } })
+commands.register({ name: "trace", aliases: ["activity", "timeline", "progress", "logs", "debug", "recap", "review"],
+  category: "Agent", description: t("Apri la traccia operativa", "Open the activity trace"),
+  async run(id) {
+    const report = await ipc.call<{ status?: string; activity: Record<string, unknown>[] }>(
+      "computer.trace", { id: id || undefined },
+    )
+    prompt(t("Traccia", "Trace"), [safe(report.status), ...report.activity.map(item =>
+      `${safe(item.elapsed)}s · ${safe(item.event)} · ${safe(item.status)} · ${JSON.stringify(item.metadata)}`,
+    )].filter(Boolean).join("\n") || t("Nessuna attività registrata.", "No activity recorded."))
+  },
+})
+commands.register({ name: "verify", category: "Agent", usage: "[auto|fast|balanced|thorough]",
+  description: t("Configura la revisione", "Set review depth"),
+  async run(value) {
+    if (value) status = await ipc.call<Status>("computer.preferences", { verification: value })
+    message(`  ${t("Profilo di verifica", "Verification profile")} · ${status?.verification || "balanced"}`)
+  },
+})
+commands.register({ name: "verbose", category: "Agent", usage: "[off|normal|detailed]",
+  description: t("Imposta i dettagli della traccia in chat", "Set chat activity detail"),
+  async run(value) {
+    if (value) status = await ipc.call<Status>("computer.preferences", { verbose: value })
+    message(`  ${t("Dettagli", "Detail")} · ${status?.verbose || "normal"}`)
+  },
+})
+commands.register({ name: "recheck", category: "Agent", description: t("Ricontrolla l’ultima prova", "Recheck the last evidence"),
+  async run() {
+    const result = await ipc.call<{ evidence: string; verified: boolean }>("computer.recheck")
+    message(`  ${result.verified ? t("Prova confermata", "Evidence confirmed")
+      : t("Prova assente", "Evidence missing")} · ${safe(result.evidence)}`)
+  },
+})
+commands.register({ name: "stop", category: "Agent", description: t("Interrompi l’attività", "Stop the task"), run: stop })
+commands.register({ name: "web", category: "Computer", description: t("Cerca siti pubblici", "Search for public sites"),
+  async run(args) {
+    if (!["on", "off"].includes(args)) throw new Error("Use /web on or /web off.")
+    status = await ipc.call<Status>("computer.preferences", { web_search: args === "on" })
+    message(t("Preferenza ricerca aggiornata.", "Search preference updated."))
+  } })
+commands.register({ name: "exit", category: "Interface", description: t("Esci", "Quit"), run: close })
+commands.register({ name: "help", category: "Interface", description: t("Comandi", "Commands"), run: () =>
+  prompt(t("Comandi", "Commands"), commands.search("").map(item =>
+    `/${item.name} ${item.usage ?? ""}  ${item.description}`).join("\n")) })
+const ticking = setInterval(() => { if (active) updateProgress() }, 1000)
+ticking.unref?.()
+
 renderer.keyInput.on("keypress", key => {
-  if (key.ctrl && ["c", "o", "q"].includes(key.name)) {
+  if (key.ctrl && ["c", "o", "q", "p"].includes(key.name)) {
     consume(key)
     if (key.name === "c") interact(stop())
     else if (key.name === "o") interact(selectModel())
+    else if (key.name === "p") interact(commands.execute("/help"))
     else interact(close())
     return
   }
@@ -340,11 +527,11 @@ renderer.keyInput.on("keypress", key => {
     return
   }
   const value = (input?.plainText ?? draft).trim()
-  if (!value || active || closed) return
+  if (!value || closed || (active && !value.startsWith("/"))) return
   draft = ""
-  if (value === "/exit") interact(close())
-  else if (value === "/model") interact(selectModel())
-  else interact(submit(value, screen ? "screen" : "browser"))
+  input?.setText("")
+  if (value.startsWith("/")) interact(commands.execute(value))
+  else interact(submit(value, screen ? "screen" : status?.surface ?? "auto"))
 })
 
 renderer.keyInput.on("paste", event => {

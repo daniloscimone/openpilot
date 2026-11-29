@@ -1,15 +1,19 @@
 import asyncio
+import re
 from collections.abc import Callable
 from contextlib import suppress
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
+from uuid import uuid4
 
 from .models import Action, Element, Kind, Result
 from .permissions import SENSITIVE_WORDS
 from .privacy import safe_text
+from .recovery import RecoveryError
 
 # Only user-visible content. Never read markup, storage, scripts, password values or hidden inputs.
-VISIBLE_CONTROLS = """(nodes, focused) => {
+VISIBLE_CONTROLS = """(nodes, [focused, key]) => {
+  const registry = globalThis[Symbol.for(key)] ??= {ids: new WeakMap(), next: 0};
   const controls = nodes.flatMap((node) => {
   const rect = node.getBoundingClientRect();
   if (!rect.width || !rect.height || !node.checkVisibility({visibilityProperty:true,
@@ -43,7 +47,8 @@ VISIBLE_CONTROLS = """(nodes, focused) => {
   const priority = Number(Boolean(bounds)) * 2 +
     Number(Boolean(node.closest('main, [role=main], article, form, dialog, [role=dialog]'))) * 3 -
     Number(Boolean(node.closest('aside, nav, [role=navigation], header, footer'))) * 2;
-  return [{role, bounds, priority, name:name.trim().slice(0,240), text:visibleText.trim().slice(0,500),
+  if (!registry.ids.has(node)) registry.ids.set(node, String(++registry.next));
+  return [{id: registry.ids.get(node), role, bounds, priority, name:name.trim().slice(0,240), text:visibleText.trim().slice(0,500),
      value: tag === 'select' ? (node.selectedOptions[0]?.label ?? null) :
       'value' in node ? String(node.value).slice(0,1000) : null, checked,
     risk: tag === 'button' && node.type === 'submit' || ['submit','image','reset'].includes(type)}];
@@ -81,6 +86,9 @@ SELECTOR = (
     "[role=button], [role=checkbox], [role=radio], [role=combobox],"
     "[role=textbox], [role=option], [role=menuitem], [role=tab]"
 )
+SIGN_IN = re.compile(r"^(?:log\s*in|sign\s*in|accedi|accesso|anmelden)$", re.I)
+LOGIN_FIELDS = 'input[type=password], input[type=email], input[autocomplete=username]'
+LOGIN_TITLE = re.compile(r"\b(?:log\s*in|sign\s*in|accedi|accesso|anmelden)\b", re.I)
 
 POINTER = """([x, y]) => {
     let marker = document.querySelector('[data-openpilot-pointer]');
@@ -116,10 +124,13 @@ class Browser:
         self.controlled = profile is None
         self.driver = self.browser = self.context = self.page = None
         self.frames = {}
+        self.frame_ids = {}
+        self.observation_key = f"openpilot.{uuid4().hex}"
         self.offered_tabs = {}
         self.elements: tuple[Element, ...] = ()
         self.allow_mutation = False
         self.pointer: Callable[[float, float], None] | None = None
+        self.login_route: Callable[[str], bool] | None = None
 
     def in_scope(self, url: str) -> bool:
         try:
@@ -156,6 +167,12 @@ class Browser:
         from playwright.async_api import Error
 
         try:
+            if self.login_route is not None and route.request.is_navigation_request():
+                if route.request.method == "GET" and self.login_route(route.request.url):
+                    await route.continue_()
+                else:
+                    await route.abort()
+                return
             if not self.controlled:
                 await route.continue_()
                 return
@@ -217,7 +234,9 @@ class Browser:
         self.elements = ()
         try:
             if url:
-                await self.page.goto(url, wait_until="domcontentloaded", timeout=12000)
+                response = await self.page.goto(url, wait_until="domcontentloaded", timeout=20000)
+                if response and response.status >= 400:
+                    return f"The website returned HTTP {response.status}. Check the page in Chromium."
             else:
                 await self.page.bring_to_front()
         except Error:
@@ -226,6 +245,62 @@ class Browser:
                 return "The browser closed before it could open the page. Try again."
             return "The page did not load. The browser is open. Try again or open the site manually."
         return None
+
+    async def open_login(self, allowed: Callable[[str], bool]) -> str:
+        """Open an observed sign-in control, then leave authentication to the user."""
+        from playwright.async_api import Error
+
+        page = self.authorized_page()
+        known_pages = set(self.context.pages)
+        previous = page.url
+        self.login_route = allowed
+        try:
+            async with asyncio.timeout(45):
+                for attempt in range(2):
+                    if attempt:
+                        await page.reload(wait_until="domcontentloaded", timeout=12000)
+                        if not allowed(page.url):
+                            raise PermissionError("The sign-in page left the verified origin.")
+                    button = page.get_by_role("button", name=SIGN_IN).filter(visible=True)
+                    link = page.get_by_role("link", name=SIGN_IN).filter(visible=True)
+                    if not await page.locator('input[type=password]').filter(visible=True).count():
+                        if attempt and page.url != previous:
+                            break
+                        await button.or_(link).first.wait_for(state="visible", timeout=12000)
+                        control = button.first if await button.count() else link.first
+                        try:
+                            await control.click(timeout=5000, no_wait_after=True)
+                        except Error:
+                            if page.url == previous and all(tab in known_pages for tab in self.context.pages):
+                                continue
+                    try:
+                        async with asyncio.timeout(8 if attempt == 0 else 15):
+                            while True:
+                                candidates = [tab for tab in self.context.pages if tab not in known_pages] + [page]
+                                for tab in candidates:
+                                    if tab.is_closed() or not self.valid_web_url(tab.url) or not allowed(tab.url):
+                                        continue
+                                    navigated = tab.url != previous or tab != page
+                                    selector = LOGIN_FIELDS if navigated else (
+                                        'input[type=password], [role=dialog] input[type=email], dialog input[type=email]'
+                                    )
+                                    if navigated and LOGIN_TITLE.search(await tab.title()):
+                                        selector += ', input[type=text]:not([readonly])'
+                                    fields = await tab.locator(selector).filter(visible=True).count()
+                                    if fields:
+                                        self.page = tab
+                                        await tab.bring_to_front()
+                                        parts = urlsplit(tab.url)
+                                        return urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
+                                await asyncio.sleep(0.25)
+                    except TimeoutError:
+                        if page.url != previous or any(tab not in known_pages for tab in self.context.pages):
+                            break
+        except (Error, TimeoutError):
+            pass
+        finally:
+            self.login_route = None
+        raise LookupError("A visible sign-in page could not be verified. Check the open website.")
 
     def user_tabs(self) -> list[dict]:
         if not self.connected:
@@ -311,19 +386,28 @@ class Browser:
 
     async def snapshot(self, *, focused: bool = False) -> dict:
         page = self.authorized_page()
+        document = await page.evaluate("() => performance.timeOrigin")
         frames = [frame for frame in page.frames if self.in_scope(frame.url)]
         entries = []
         self.frames = dict(enumerate(frames[:12]))
+        self.frame_ids = {frame: ident for frame, ident in self.frame_ids.items() if frame in frames}
+        for frame in self.frames.values():
+            if frame not in self.frame_ids:
+                self.frame_ids[frame] = uuid4().hex
         text = []
         for index, frame in self.frames.items():
             if focused:
                 text.append(safe_text(await frame.evaluate(FOCUSED_TEXT), 3400))
             else:
                 text.append(safe_text(await frame.locator("body").inner_text(timeout=1500), 5000))
-            for item in await frame.locator(SELECTOR).evaluate_all(VISIBLE_CONTROLS, focused):
+            frame_document = await frame.evaluate("() => performance.timeOrigin")
+            for item in await frame.locator(SELECTOR).evaluate_all(
+                VISIBLE_CONTROLS, [focused, self.observation_key],
+            ):
                 name = safe_text(item["name"], 240)
                 entries.append(Element(
                     ref=f"e{len(entries)}", role=item["role"], name=name,
+                    identity=f'{self.frame_ids[frame]}:{float(frame_document)}:{item["id"]}',
                     text=safe_text(item["text"], 500),
                     value=safe_text(item["value"], 1000) if item["value"] is not None else None,
                     checked=item["checked"], bounds=item.get("bounds") if index == 0 else None,
@@ -338,6 +422,7 @@ class Browser:
         self.elements = tuple(entries)
         return {
             "title": safe_text(await page.title(), 240), "url": page.url,
+            "document": f"{self.frame_ids.get(page.main_frame, '')}:{document}:{page.url}",
             "elements": self.elements, "text": "\n".join(text)[:12000],
         }
 
@@ -365,6 +450,20 @@ class Browser:
             locator = frame.get_by_role(element.role, name=element.name, exact=True)
         return locator
 
+    async def validate_locator(self, ref: str):
+        locator = self.locator(ref)
+        if await locator.count() != 1 or not await locator.is_visible():
+            raise RecoveryError("element_unavailable", "The browser control is missing or has a repeated label.")
+        element = next(item for item in self.elements if item.ref == ref)
+        frame = self.frames[element.frame]
+        identity = await locator.evaluate(
+            "(node, key) => [performance.timeOrigin, globalThis[Symbol.for(key)]?.ids.get(node)]",
+            self.observation_key,
+        )
+        if element.identity != f"{self.frame_ids[frame]}:{float(identity[0])}:{identity[1]}":
+            raise RecoveryError("stale_observation", "The browser replaced the selected control.")
+        return locator
+
     async def execute(self, action: Action, *, approved: bool) -> Result:
         target = action.target
         page = self.authorized_page()
@@ -372,7 +471,16 @@ class Browser:
             if not target or not target.url or not self.in_scope(target.url):
                 raise PermissionError("Select a URL at the authorized origin.")
             # Navigate only to same-origin HTTP(S) URLs.
-            await page.goto(target.url, wait_until="domcontentloaded")
+            response = await page.goto(target.url, wait_until="domcontentloaded")
+            self.authorized_page()
+            if response and not response.ok:
+                raise RecoveryError("navigation_failed", f"The page returned HTTP {response.status}.")
+        elif action.kind == Kind.BACK:
+            previous = page.url
+            response = await page.go_back(wait_until="domcontentloaded")
+            self.authorized_page()
+            return Result(ok=bool(page.url != previous and (not response or response.ok)),
+                          detail="Browser history navigation.")
         elif action.kind == Kind.SWITCH_TAB:
             tabs = [tab for tab in self.context.pages if self.in_scope(tab.url)]
             if target is None or target.tab is None or target.tab >= len(tabs):
@@ -391,9 +499,7 @@ class Browser:
             chosen = next((element for element in self.elements if element.ref == target.element), None)
             if chosen and chosen.risk and not approved:
                 raise PermissionError("The browser operation requires explicit approval.")
-            locator = self.locator(target.element)
-            if await locator.count() != 1 or not await locator.is_visible():
-                raise LookupError("The browser element is missing or ambiguous.")
+            locator = await self.validate_locator(target.element)
             if await locator.evaluate(
                 "(el) => el.matches('input[type=password], input[type=file], "
                 "input[autocomplete*=password], input[autocomplete=one-time-code], input[autocomplete^=cc-]')"
@@ -479,9 +585,7 @@ class Browser:
             case Kind.DRAG:
                 if not action.destination or not action.destination.element:
                     raise ValueError("Select a browser drop target.")
-                dest = self.locator(action.destination.element)
-                if await dest.count() != 1 or not await dest.is_visible():
-                    raise LookupError("The drop target is missing or ambiguous.")
+                dest = await self.validate_locator(action.destination.element)
                 await locator.drag_to(dest)
                 if self.pointer and (box := await dest.bounding_box()):
                     await self.mark_pointer(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)

@@ -23,6 +23,8 @@ jobs:
           python -m pip install dist/*.whl
           python -m pip check
           test "$(pilot --version)" = "openpilot. ${RELEASE_TAG#v}"
+          test "$(openpilot --version)" = "openpilot. ${RELEASE_TAG#v}"
+          test "$(python -c 'import json; print(json.load(open("apps/tui/package.json"))["version"])')" = "${RELEASE_TAG#v}"
           test "$(python -c 'from importlib.metadata import version; print(version("openpilot"))')" = "${RELEASE_TAG#v}"
           (cd dist && sha256sum *.whl > SHA256SUMS)
       - uses: actions/upload-artifact@v4

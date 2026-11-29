@@ -1,5 +1,35 @@
 # Progress
 
+## 0.3.0 · Runtime and model compatibility
+
+### Reproductions
+
+The installed 0.2.1 worker rejected a bare domain from an empty Chromium and could not bootstrap a named login from that state. A visible-window request selected the browser. The old action loop compared the entire snapshot before clicking and charged the duplicate-action budget before knowing the outcome. The Chromium regression replaces a control, shifts its observation reference and adds another control with the same label. A separate run feeds malformed JSON and an incorrect form value, then simulates a timeout after a visible effect. It checks that only the corrected value reaches the browser and that the pending effect remains in the journal on resume.
+
+Qwen also returned an unusable native tool result for the browser form in the first 0.3.0 run. The fallback now rejects that format for the action category and requests validated JSON. Another run reached the form confirmation, but the semantic review discounted it because the click record had no independent check. The review now receives the observed confirmation separately from the dispatch record.
+
+### Real macOS, Chromium and Ollama
+
+Apple M4, Ollama 0.40.19 and the installed Qwen 3.5 4B and MiMo weights. No model was downloaded. Both models passed synthetic tool calling and image probes. Ollama returned structured-output-unavailable for native JSON schema and JSON mode for both tags. The browser benchmark runs a fresh managed Chromium profile for each case with a loopback fixture.
+
+| Build and model | Bare address | Read a page | Fill and submit a form |
+| --- | --- | --- | --- |
+| 0.2.1 · Qwen | Failed | 7.42 s | 11.72 s |
+| 0.3.0 · Qwen | 0.28 s | 10.91 s | 24.94 s |
+| 0.3.0 · MiMo | 0.32 s | 16.60 s | 29.79 s |
+
+These are single runs, including browser startup. The 0.3.0 form adds preflight review and records the resulting field value. Qwen's successful model requests for the form used 595–982 input tokens, compared with 335–625 on 0.2.1. The mean time to first token was 2.92 s with Qwen and 3.18 s with MiMo in the 0.3.0 form run. The 0.2.1 client did not report time to first token. No screenshots were sent during those workflows. Reproduce with `python scripts/benchmark_computer.py TAG`.
+
+Qwen opened the public NetAcad site, reached the login on `auth.netacad.com` and left authentication to the user. A delayed click could leave the page unchanged even in Chromium directly. The worker now tries again once after reloading the verified public page when the first click produces no navigation. A separate Chromium regression checks handoff to a local form without entering credentials. Qwen and MiMo opened and summarized example.org.
+
+A loopback proxy delayed the first response before passing the request to Qwen. The stream completed after the old 45-second limit and reported real token counts. Another Qwen probe was cancelled while waiting, and the next request completed. These tests did not depend on a naturally slow inference run.
+
+Auto selected the desktop for the visible-window request. The terminal's macOS permissions prevented live capture and input. Live cloud providers and native input on Windows and Linux remain unverified.
+
+### Checks
+
+97 Python tests and five Bun tests passed locally. Ruff, TypeScript, Oxlint, package builds and `pip check` passed. The registry audits reported no known vulnerabilities in the dependencies they could identify.
+
 ## 0.2.1 · Ollama browser tasks
 
 - Passed 81 Python tests and five Bun tests on macOS arm64. Ruff, TypeScript, Oxlint and `pip check` passed. Built the wheel from a clean source snapshot and verified `openpilot. 0.2.1` through the CLI.

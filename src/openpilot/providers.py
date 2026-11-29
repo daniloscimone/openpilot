@@ -8,6 +8,7 @@ import httpx
 import keyring
 
 from .config import ProviderConfig
+from .ollama_stream import chat_stream
 from .privacy import safe_text
 
 SERVICE = "openpilot-ai"
@@ -35,7 +36,29 @@ class Reply:
 
 
 class _OllamaFormatUnavailable(RuntimeError):
+    def __init__(self):
+        super().__init__("Ollama reported that structured output is unavailable.")
+
+
+class InvalidModelResponse(RuntimeError):
     pass
+
+
+class ProviderHTTPError(RuntimeError):
+    def __init__(self, provider: str, status: int, retry_after: str | None):
+        self.status = status
+        self.retryable = status in {429, 500, 502, 503, 504}
+        self.delay = min(12.0, float(retry_after)) if retry_after and retry_after.isdecimal() else 0.5
+        explanation = {
+            400: "The provider rejected request parameters.",
+            401: "Check the API credential.",
+            403: "The account cannot access this model or endpoint.",
+            404: "Check the installed model ID and endpoint.",
+            429: "The provider rate limit was reached.",
+            500: "The inference server returned an internal error.",
+            501: "The inference server does not implement the requested operation.",
+        }.get(status, "")
+        super().__init__(f"{provider} returned HTTP {status}. {explanation}".strip())
 
 
 class Provider:
@@ -43,22 +66,42 @@ class Provider:
         self.config = config
         self.runtime = runtime or {}
         self._ollama_prompt_json = False
+        self._ollama_capabilities: set[str] = set()
+        self._unsupported_tools: set[str] = set()
+        self.last_format = ""
+        self.last_metrics: dict = {}
+
+    def reject_action_tools(self) -> None:
+        self._unsupported_tools.add("action")
+
+    def report(self, phase: str, data: dict) -> None:
+        if phase == "complete":
+            self.last_metrics = data
+        if emit := self.runtime.get("emit"):
+            emit("model.request", {"phase": phase, "provider": self.config.provider,
+                                   "model": self.config.model, **data})
 
     async def _request(self, method: str, path: str, payload: dict | None = None) -> dict:
         config = self.config
         if not config.base_url:
             raise ValueError("Configure a provider endpoint.")
         try:
-            async with asyncio.timeout(config.timeout):
-                secret = await asyncio.to_thread(credential, config)
-                headers = {"Authorization": f"Bearer {secret}"} if secret else {}
-                if config.provider == "anthropic":
-                    headers = {"x-api-key": secret, "anthropic-version": "2023-06-01"}
-                if config.provider == "gemini":
-                    headers = {"x-goog-api-key": secret}
-                async with httpx.AsyncClient(
-                    timeout=config.timeout, trust_env=False, follow_redirects=False,
-                ) as client:
+            secret = await asyncio.to_thread(credential, config)
+            headers = {"Authorization": f"Bearer {secret}"} if secret else {}
+            if config.provider == "anthropic":
+                headers = {"x-api-key": secret, "anthropic-version": "2023-06-01"}
+            if config.provider == "gemini":
+                headers = {"x-goog-api-key": secret}
+            async with httpx.AsyncClient(
+                timeout=httpx.Timeout(config.timeout, connect=min(8.0, config.timeout)),
+                trust_env=False, follow_redirects=False,
+            ) as client:
+                if config.provider == "ollama" and payload and payload.get("stream") is True and path == "/api/chat":
+                    return await chat_stream(client, config.base_url + path, headers, payload,
+                                             connect=min(8.0, config.timeout), first=config.timeout,
+                                             idle=min(45.0, config.timeout), total=config.timeout + 60,
+                                             emit=self.report)
+                async with asyncio.timeout(config.timeout):
                     response = await client.request(method, config.base_url + path, headers=headers, json=payload)
                     response.raise_for_status()
                     return response.json()
@@ -73,7 +116,12 @@ class Provider:
                     body = None
                 if isinstance(body, dict) and body.get("error") == "structured output is unavailable":
                     raise _OllamaFormatUnavailable from None
-            raise RuntimeError(f"{config.provider} returned HTTP {error.response.status_code}.") from None
+            raise ProviderHTTPError(config.provider, error.response.status_code,
+                                    error.response.headers.get("Retry-After")) from None
+        except httpx.ConnectError:
+            raise RuntimeError(f"Could not connect to {config.provider}. Check that its endpoint is running.") from None
+        except (httpx.ReadTimeout, httpx.ConnectTimeout):
+            raise RuntimeError(f"{config.provider} timed out while connecting or waiting for a reply.") from None
         except httpx.RequestError as error:
             raise RuntimeError(f"{config.provider} request failed ({type(error).__name__}).") from None
 
@@ -97,7 +145,8 @@ class Provider:
             if encoded:
                 messages[-1]["images"] = [encoded]
             payload = {
-                "model": config.model, "messages": messages, "stream": False, "format": schema or "json",
+                "model": config.model, "messages": messages, "stream": bool(self.runtime.get("ollama_stream")),
+                "format": schema or "json",
                 "options": {"temperature": temp, "num_predict": output,
                             "num_ctx": self.runtime.get("ollama_context", 8192)},
                 "keep_alive": self.runtime.get("keep_alive", "5m"),
@@ -105,12 +154,14 @@ class Provider:
             if "ollama_think" in self.runtime:
                 payload["think"] = self.runtime["ollama_think"]
             if not self._ollama_prompt_json:
+                self.last_format = "schema" if schema else "json"
                 try:
                     data = await self._request("POST", "/api/chat", payload)
                 except _OllamaFormatUnavailable:
                     if config.model.casefold().endswith((":cloud", "-cloud")) or (await self.installed_model())["remote"]:
                         raise RuntimeError("Choose a local Ollama model for JSON compatibility mode.") from None
                     self._ollama_prompt_json = True
+                    self.report("retrying", {"reason": "structured_output_unavailable"})
             if self._ollama_prompt_json:
                 payload.pop("format")
                 payload["think"] = False
@@ -122,11 +173,51 @@ class Provider:
                 elif schema:
                     instructions += "\nJSON schema:\n" + json.dumps(schema, separators=(",", ":"))
                 messages[0]["content"] = instructions
+                purpose = "action" if schema and "oneOf" in schema else "object"
+                native_tool = bool(schema and self.runtime.get("ollama_tools") and "tools" in self._ollama_capabilities
+                                   and purpose not in self._unsupported_tools)
+                if native_tool:
+                    arguments = schema if "properties" in schema else {
+                        "type": "object", "properties": {
+                            "kind": {"type": "string"},
+                            "reason": {"type": "string"},
+                            "element": {"type": "string"},
+                            "text": {"type": "string"},
+                            "evidence": {"type": "string"},
+                            "url": {"type": "string"},
+                            "point": {"type": "array", "items": {"type": "number"}},
+                            "drop_point": {"type": "array", "items": {"type": "number"}},
+                            "drop_element": {"type": "string"},
+                            "key": {"type": "string"},
+                            "delta": {"type": "array", "items": {"type": "integer"}},
+                        }, "required": ["kind"],
+                    }
+                    payload["tools"] = [{"type": "function", "function": {
+                        "name": "emit_result", "description": "Return the requested structured result.",
+                        "parameters": arguments,
+                    }}]
+                self.last_format = "tool" if native_tool else "prompt_json"
                 data = await self._request("POST", "/api/chat", payload)
                 try:
+                    message = data["message"]
+                    calls = message.get("tool_calls") or []
+                    if native_tool and calls:
+                        function = calls[0].get("function") or {}
+                        if len(calls) != 1 or function.get("name") != "emit_result" or not isinstance(
+                            function.get("arguments"), dict,
+                        ):
+                            raise ValueError("The model returned an invalid result tool call.")
+                        message["content"] = json.dumps(function["arguments"], ensure_ascii=False)
+                    parse_object(message["content"])
+                except (KeyError, ValueError, IndexError, TypeError):
+                    if not native_tool:
+                        raise InvalidModelResponse("The local model did not return a valid JSON object.") from None
+                    self._unsupported_tools.add(purpose)
+                    self.report("retrying", {"reason": "invalid_tool_response"})
+                    payload.pop("tools")
+                    self.last_format = "prompt_json"
+                    data = await self._request("POST", "/api/chat", payload)
                     parse_object(data["message"]["content"])
-                except ValueError:
-                    raise RuntimeError("The local model did not return a valid JSON object.") from None
             usage = data.get("prompt_eval_count")
             return Reply(data["message"]["content"], usage + data.get("eval_count", 0) if usage is not None else None)
         if config.provider == "anthropic":
@@ -176,8 +267,13 @@ class Provider:
             raise ValueError("Select an installed Ollama model.")
         response = await self._request("POST", "/api/show", {"model": self.config.model})
         details = response.get("details") or {}
+        info = response.get("model_info") or {}
+        architecture = info.get("general.architecture")
+        self._ollama_capabilities = set(response.get("capabilities") or ())
         return {"model": self.config.model, "format": details.get("format"),
                 "parameters": details.get("parameter_size"), "quantization": details.get("quantization_level"),
+                "architecture": architecture, "parameter_count": info.get("general.parameter_count"),
+                "context_window": info.get(f"{architecture}.context_length"),
                 "reported_capabilities": response.get("capabilities") or [],
                 "remote": bool(response.get("remote_host") or response.get("remote_model")),
                 "vision_probe_passed": self.config.vision_verified,

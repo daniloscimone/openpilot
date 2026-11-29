@@ -1,14 +1,16 @@
 # openpilot.
 
-Control Chromium or your main macOS screen with a task written in plain language. openpilot. reads the visible interface, moves a virtual pointer, clicks, types and checks what happened. Use a model you already have in Ollama or connect an API model with your own key.
+**Your computer. Your agent.**
 
-[Italiano](README.it.md) · [Releases](https://github.com/daniloscimone/openpilot/releases) · [Computer use](docs/COMPUTER_USE.md) · [Test results](docs/PROGRESS.md)
+Use a natural-language request to open a website, read a page or operate its visible controls. openpilot. runs in OpenTUI or through the CLI. Use your existing Ollama models for local inference, or connect an API with your own key.
 
-![openpilot. 0.2.0 terminal interface](docs/images/tui.png)
+[Italiano](README.it.md) · [Releases](https://github.com/daniloscimone/openpilot/releases) · [Test results](docs/PROGRESS.md)
+
+![openpilot. terminal interface](docs/images/tui.png)
 
 ## Install
 
-Use Python 3.12 and Bun 1.4.5. The `browser` extra supports Chromium. On macOS, the `computer` extra adds screen control.
+Use Python 3.12 and Bun 1.4.5. The source checkout includes the OpenTUI client. [Installation guide](docs/INSTALL.md)
 
 ```sh
 git clone https://github.com/daniloscimone/openpilot.git
@@ -18,62 +20,31 @@ source .venv/bin/activate
 python -m pip install -e '.[browser,computer]'
 bun install --cwd apps/tui --frozen-lockfile
 python -m playwright install chromium
-./.venv/bin/pilot --version
-./.venv/bin/pilot
+pilot --version
+openpilot --version
+pilot
 ```
-
-If an existing `pilot --version` shows 0.1.x, check which executable your shell uses with `command -v pilot`. The commands above launch the copy in this checkout. A launcher installed separately uses its own copy.
 
 ## Choose a model
 
-Press **Ctrl+O**, then choose **Local** to use Ollama. If Ollama is running, select that server and one of its installed models. Choose **API** to select a provider, enter the model ID and save your key. An OpenAI-compatible service also needs its base URL.
+Press **Ctrl+O**. Choose **Local** to use an installed Ollama model. Run `/model recommend` to see candidates that fit the available memory and `/model test TAG --vision` to measure text and image support on synthetic input. Use `/router local-only` to keep AI requests on the computer. For a remote API, enter the provider’s model ID and key in the picker. This authorizes sending observations from the selected surface to that provider. [Local models](docs/LOCAL_MODELS.md) · [Routing](docs/MODEL_ROUTER.md)
 
-Ollama keeps task observations on your computer. With a remote API model, openpilot. sends the task and observations from the selected surface to that endpoint. It saves API keys in the operating system’s keyring and holds screenshots in memory.
+## Run a task
 
-## Send a task
-
-| Key | Action |
-| --- | --- |
-| **Enter** | Run the task in Chromium |
-| **Ctrl+D** | Run the task on the main macOS screen |
-| **Ctrl+O** | Choose a model |
-| **Ctrl+C** | Stop the current task |
-| **Ctrl+Q** | Quit |
-
-### Browser
-
-Try “Open NetAcad” or “Visit example.org”. Opening a site by itself works before you select a model. If the site needs a sign-in, complete it by hand. Chromium uses a dedicated profile and can remember the session.
-
-With the page open, describe what you want to do. You can also give the URL and the task in one message. openpilot. starts on Enter, stays on that site and shows a ring where the virtual pointer acts.
-
-### macOS screen
-
-Make the target app visible on the main display. Choose a model that accepts images and enable **Screen Recording** and **Accessibility** for the terminal launching openpilot. in macOS System Settings. Write a task such as “Scroll down in the visible document” and press **Ctrl+D**.
-
-## Try the practice quiz
-
-Start the local fixture in another terminal.
+- Type `example.org` or “Open NetAcad”. An explicit address opens directly. For “Open NetAcad on its login page”, openpilot. finds the public sign-in page and hands control to you.
+- Try “Open example.org and tell me what it contains.” **Enter** selects the surface automatically. For a native macOS app, bring its window into view or use **Ctrl+D** to select the screen explicitly.
+- Chromium keeps its session in a separate profile. The on-page ring shows the location of a pointer action. On macOS, grant your launcher Screen Recording and Accessibility in System Settings. [Computer use](docs/COMPUTER_USE.md)
+- **Ctrl+C** stops the current task. Use `/trace` for attempts and recoveries, `/verify` to choose review depth, or `/resume` to continue an incomplete browser task on its original site. [Commands](docs/COMMANDS.md)
 
 ```sh
+openpilot run "Open example.org and summarize the page."
 python -m http.server 8000 --bind 127.0.0.1 --directory examples/practice_quiz
 ```
 
-In openpilot., send “Open the browser at http://127.0.0.1:8000 and complete the practice quiz.” The quiz includes image questions, which require a model with vision. The model’s ability to answer, use controls and complete the quiz depends on which model you choose.
+Use the loopback quiz to test controls. It includes image questions. Use an installed vision model for those questions.
 
-```sh
-./.venv/bin/openpilot run "Open the browser at http://127.0.0.1:8000 and complete the practice quiz"
-```
+## Updates and support
 
-## Development
+Run `openpilot update` to check published versions. For a source install, update the checkout to the intended tag and reinstall the package. Managed POSIX installations can stage and verify a published wheel before changing the active launcher. [Installation and updates](docs/INSTALLATION.md)
 
-OpenTUI sends the task to a Python worker over local JSON-RPC. The worker observes the target, asks the model for the next action, validates it, sends it to Playwright or macOS and observes the result. Some development guides describe the earlier 0.1.x series. [Local protocol](packages/protocol/README.md)
-
-```sh
-ruff check src tests scripts
-pytest
-bun run --cwd apps/tui lint
-bun run --cwd apps/tui check
-bun test --cwd apps/tui
-```
-
-[Contribute](CONTRIBUTING.md) · [Apache 2.0](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+Chromium and OpenTUI are exercised on macOS and in Linux CI. Native screen capture and control use macOS APIs and require OS permissions. Hardware discovery also has Linux and Windows probes. The release is a preview. Model behavior, browser layouts and site authentication can limit task completion. [Architecture](docs/ARCHITECTURE.md) · [Security](SECURITY.md)

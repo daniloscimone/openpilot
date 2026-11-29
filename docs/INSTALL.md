@@ -14,7 +14,7 @@ pilot
 
 For headless browser tests on Linux, install Chromium dependencies with `python -m playwright install --with-deps chromium`. The `computer` extra adds macOS capture and input.
 
-On macOS, grant the launcher access under System Settings → Privacy & Security → Screen & System Audio Recording and Accessibility. Restart the launcher and check `openpilot doctor`. In the TUI, press Ctrl+O to choose a model that accepts images. Bring the target app onto the main display, write the task and press Ctrl+D.
+On macOS, grant the launcher access under System Settings → Privacy & Security → Screen & System Audio Recording and Accessibility. Restart the launcher and check `openpilot doctor`. In the TUI, press Ctrl+O to choose a model. Visual interactions require a model that accepts images when OCR and accessibility information are insufficient. Bring the target app onto the main display, write the task and press Ctrl+D.
 
 Use `openpilot local` to connect to Ollama running locally or install it on macOS 14 and later. The menu shows the download size and asks before installing a model. [Local models](LOCAL_MODELS.md)
 

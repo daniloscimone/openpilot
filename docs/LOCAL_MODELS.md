@@ -8,6 +8,6 @@ Run `openpilot local` from the checkout or enter `/local` in OpenTUI.
 
 The installer verifies the official Ollama archive against a pinned SHA-256 checksum. The managed runtime and its models are kept under the openpilot. data directory (`~/.config/openpilot` by default). The service listens on `127.0.0.1:11435` with Ollama cloud features disabled and stops when its owning worker exits. A running Ollama server on `127.0.0.1:11434` keeps its existing storage and lifecycle.
 
-Use `/model test` to check structured text output and `/model test vision` to check image input. After installation the managed runtime and downloaded models can run offline. Use a loopback OpenAI-compatible endpoint to configure other local runtimes.
+Use `/model test TAG` to check structured text output and `/model test TAG --vision` to check image input. After installation the managed runtime and weights can run offline. Select a loopback OpenAI-compatible endpoint for other local runtimes.
 
-The CLI can preview a model download with `openpilot models install qwen2.5:0.5b`. Add `--apply` and confirm the full tag to download. Use `openpilot models remove MODEL --apply` to remove a model from the configured local runtime.
+Use `/model recommend` for installed candidates. Run `openpilot models install TAG --confirm TAG` to authorize a download or `openpilot models remove TAG --confirm TAG` to authorize removal. [Model recommendations](MODEL_RECOMMENDATIONS.md)
