@@ -29,7 +29,7 @@ export async function localSetup(ipc: Ipc, prompt: Prompt, message: (text: strin
   }
   if (!choices.length) {
     prompt(t("AI locale", "Local AI"),
-      t("Avvia Ollama e riapri /local.", "Start Ollama and reopen /local."))
+      t("Avvia Ollama e torna alla scelta del modello.", "Start Ollama and reopen model selection."))
     return
   }
   const options = choices.map((choice, index) => `${index + 1}. ${choice.label}`).join("\n")
@@ -91,8 +91,7 @@ export async function localSetup(ipc: Ipc, prompt: Prompt, message: (text: strin
   async function select(endpoint: string, tag: string, download = false) {
     await ipc.call(download ? "local.pull" : "local.select", { endpoint, model: tag, confirm: tag })
     await refresh()
-    message(t(`Modello locale predefinito: ${tag}. Per iniziare, scegli /workspace o /browser.`,
-      `Default local model: ${tag}. Choose /workspace or /browser to get started.`))
+    message(t(`Modello locale selezionato · ${tag}`, `Local model selected · ${tag}`))
   }
 }
 

@@ -1,13 +1,18 @@
 # Local protocol
 
-OpenTUI launches `python -m openpilot.ipc` as a child. The child opens no port. Each message is one UTF-8 JSON line, with `jsonrpc: "2.0"` and `version: 1`. Only trusted frontends may open the pipe. Replies use the request `id`, with either `result` or `error`. Streamed notifications omit the ID and carry `method` and `params`.
+OpenTUI launches `python -m openpilot.ipc` with stdin and stdout connected to pipes. The worker opens no port. Each message is a UTF-8 JSON line with `jsonrpc: "2.0"` and `version: 1`. The frame version stays the same in openpilot. 0.2. Replies carry the request ID and a `result` or `error`. Notifications carry `method` and `params` with no ID.
 
-Start with `system.hello`. Read scope from `agent.status`, then set it with `scope.set`. `agent.start` returns the session ID before work completes. Subscribe to `agent.state`, `agent.context`, `agent.action`, `action.result` and `terminal.*`. Respond to `agent.confirmation` via `agent.approve` with exactly the supplied ID and a boolean. Close stdin to stop the worker and its processes.
+## Computer control
 
-After the user selects Full Access, send `scope.set` with `{"level":"full"}`. The worker enables automatic execution for the session and skips per-action approvals. Existing clients may continue to use the `scope.full` challenge and confirmation flow.
+- `system.hello` and `agent.status` return the app version, model and task state.
+- `objective.submit` takes `objective` and optionally `surface`, which defaults to `"browser"` and also accepts `"screen"`. It returns a task `id` and `surface`, or `handled: "browser"` for an open-only request.
+- `agent.stop` cancels an active task or browser launch.
+- `agent.state` reports task progress and the final report. `agent.action` reports the action kind, reason and route. `agent.context` reports the visible app or site. `browser.state` reports browser startup. `computer.pointer` reports normalized coordinates `x` and `y` on a `surface`.
 
-For guided local setup, read `local.status`. After the user accepts `local.install.plan`, pass its release `version` to `local.install`. Use `local.models` with the selected loopback `endpoint` and `local.select` to activate an installed `model`. For a download, present `model.install.plan` first and pass the confirmed tag as `model` and `confirm` to `local.pull`. Progress arrives through `local.progress` and `model.download`.
+The 0.2 worker accepts the methods above, model setup, `system.doctor` and `system.update`. Earlier 0.1 scope, workspace, terminal, database and approval methods return an error. Close stdin to shut down the worker and its processes.
 
-Use `preview.open` with `{"source":"screen"}` for an authorized capture or with an attachment `id`. The optional viewer opens in a separate process and displays a read-only snapshot.
+## Model setup
 
-The interactive client sends direct user text with `objective.submit` and an `objective` string. An explicit browser request returns `handled: "browser"` and the current scope, or starts an agent task when there is a permitted follow-up. `browser.state` broadcasts whether browser startup is in progress. `agent.stop` cancels startup as well as active agent work.
+`computer.model.set` takes `config` with a `provider`, `model` and optional `endpoint`, plus an optional `secret` for the OS keyring. Set `share_context: true` when the user selects a remote API model for computer control. This choice binds to that provider, model and endpoint. `provider.test` sends a connection probe and accepts `image: true` to test vision with a synthetic image.
+
+Read `local.status` for server availability. Use `local.models` with the chosen loopback `endpoint` and `local.select` to select an installed `model`. `local.start` starts the managed server. Present `local.install.plan` before calling `local.install` with its approved `version`. To download model weights, present `model.install.plan` and call `local.pull` with the confirmed tag as both `model` and `confirm`. Progress arrives through `local.progress` and `model.download`. `local.catalog` lists tags for a model `family`.

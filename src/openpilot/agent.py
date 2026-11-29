@@ -149,6 +149,9 @@ class Agent:
             if self.initial_tokens + self.planner.tokens >= self.settings.max_tokens:
                 raise RuntimeError("The reported token budget has been reached.")
             if failures >= self.settings.max_retries:
+                if self.router.computer_only:
+                    self.transition(State.FAILED, self.history[-1]["error"])
+                    return self.state
                 self.pause()
                 self.publish("agent.notice", {"text": "Repeated failures. Review the context, resume or stop."})
                 await self.gate.wait()
@@ -159,6 +162,8 @@ class Agent:
                 if self.planner.vision and before.image and self.planner.last_image != before.fingerprint:
                     self.publish("agent.visual", {"state": "ANALYZING"})
                 action = await self.planner.choose(objective, before, self.history, self.tools())
+                if self.router.computer_only and action.kind not in self.tools():
+                    raise PermissionError("Choose an action supported by the selected surface.")
                 if not self.gate.is_set():
                     await self.gate.wait()
                     before = await self.snapshot()
@@ -172,7 +177,7 @@ class Agent:
                     continue
                 if action.kind == Kind.FINISH:
                     before = await self.snapshot()
-                    if action.expected.kind not in {"changed", "unchanged"} and check(
+                    if action.expected.kind not in {"ok", "changed", "unchanged"} and check(
                         action.expected, before, before,
                         (self.router.last_database if action.expected.kind == "text" and self.router.last_database
                          else Result(ok=True, data=self.router.terminal.latest)),
@@ -185,7 +190,10 @@ class Agent:
                     raise RuntimeError("Fresh evidence did not verify the complete objective.")
                 route = self.router.route(action)
                 observed = await self.snapshot()
-                if before.fingerprint != observed.fingerprint:
+                point = action.target.point if action.target else None
+                if before.fingerprint != observed.fingerprint or (
+                    self.router.computer_only and point is not None and before.screen_hash != observed.screen_hash
+                ):
                     before = observed
                     raise LookupError("The interface changed before the action.")
                 if action.kind == Kind.CONFIRM:
@@ -211,7 +219,7 @@ class Agent:
                             or self.router.details(action, route) != details):
                         before = observed
                         raise LookupError("The approval expired because the action context changed.")
-                if route == "desktop":
+                if route == "desktop" and not self.router.computer_only:
                     desktop = self.router.context.desktop
                     try:
                         desktop.active()
@@ -239,7 +247,7 @@ class Agent:
                 async with asyncio.timeout(action.timeout + (1 if route == "terminal" else 0)):
                     result = await self.execute(action, route, decision == Decision.ASK, details)
                 self.transition(State.VERIFYING)
-                if route == "desktop":
+                if route == "desktop" and not self.router.computer_only:
                     self.router.context.desktop.active()
                 after = await self.snapshot()
                 verified = check(action.expected, before, after, result)

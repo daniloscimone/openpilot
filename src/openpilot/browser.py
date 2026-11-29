@@ -1,4 +1,5 @@
 import asyncio
+from collections.abc import Callable
 from contextlib import suppress
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
@@ -50,6 +51,23 @@ SELECTOR = (
     "[role=textbox], [role=option], [role=menuitem], [role=tab]"
 )
 
+POINTER = """([x, y]) => {
+    let marker = document.querySelector('[data-openpilot-pointer]');
+    if (!marker) {
+        marker = document.createElement('div');
+        marker.setAttribute('data-openpilot-pointer', '');
+        marker.setAttribute('aria-hidden', 'true');
+        marker.style.cssText = 'position:fixed!important;pointer-events:none!important;' +
+            'z-index:2147483647!important;width:19px!important;height:19px!important;' +
+            'border:2px solid #7affc9!important;border-radius:50%!important;' +
+            'box-shadow:0 0 0 2px #182321, 0 0 12px #7affc988!important;' +
+            'background:#7affc942!important;transform:translate(-50%,-50%)!important;';
+        document.documentElement.append(marker);
+    }
+    marker.style.setProperty('left', x + 'px', 'important');
+    marker.style.setProperty('top', y + 'px', 'important');
+}"""
+
 
 def origin(url: str) -> tuple[str, str | None, int]:
     parts = urlsplit(url)
@@ -70,6 +88,7 @@ class Browser:
         self.offered_tabs = {}
         self.elements: tuple[Element, ...] = ()
         self.allow_mutation = False
+        self.pointer: Callable[[float, float], None] | None = None
 
     def in_scope(self, url: str) -> bool:
         try:
@@ -217,11 +236,45 @@ class Browser:
         self.elements = ()
         return url
 
+    async def select_current_page(self, requested_url: str | None = None) -> str | None:
+        from playwright.async_api import Error
+
+        if not self.connected:
+            return None
+        if not requested_url:
+            visible = []
+            for page in tuple(self.context.pages):
+                if self.valid_web_url(page.url):
+                    with suppress(Error, TimeoutError):
+                        async with asyncio.timeout(0.5):
+                            if await page.evaluate("document.visibilityState") == "visible":
+                                visible.append(page)
+            if len(visible) == 1:
+                self.page = visible[0]
+        if self.page is None or self.page.is_closed():
+            return None
+        url = self.page.url
+        if not self.valid_web_url(url):
+            return None
+        selected = origin(url)
+        if requested_url and origin(requested_url) != selected:
+            return None
+        parts = urlsplit(url)
+        self.url = urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
+        self.allowed = selected
+        self.frames.clear()
+        self.elements = ()
+        return self.url
+
     def authorized_page(self):
         page = self.page
         if page is None or page.is_closed() or not self.connected:
+            if self.pointer is not None:
+                raise LookupError("The browser closed. Enter the site or task again to reopen it.")
             raise LookupError("The browser window was closed. Use /browser <url> or select an open tab.")
         if not self.in_scope(page.url):
+            if self.pointer is not None:
+                raise PermissionError("The page left the task’s site. Open the intended page and send the task again.")
             raise PermissionError("The site changed. Use /browser tabs and /browser use <id> to select it.")
         return page
 
@@ -260,9 +313,8 @@ class Browser:
             "input[type=password], input[autocomplete*=password], "
             "input[autocomplete=one-time-code], input[autocomplete^=cc-]"
         ) for frame in page.frames if self.in_scope(frame.url)]
-        return await page.screenshot(
-            type="png", scale="css", timeout=4000, mask=masks,
-        )
+        return await page.screenshot(type="png", scale="css", timeout=4000, mask=masks,
+                                     style="[data-openpilot-pointer]{display:none!important}")
 
     def locator(self, ref: str):
         element = next((el for el in self.elements if el.ref == ref), None)
@@ -315,6 +367,14 @@ class Browser:
                 raise PermissionError("Credential and file inputs require manual interaction.")
             self.allow_mutation = approved
             try:
+                if self.pointer and action.kind in {
+                    Kind.CLICK, Kind.DOUBLE_CLICK, Kind.RIGHT_CLICK, Kind.CHECK, Kind.UNCHECK,
+                    Kind.DRAG, Kind.MOVE_MOUSE, Kind.SELECT, Kind.TYPE_TEXT,
+                }:
+                    await locator.scroll_into_view_if_needed()
+                    box = await locator.bounding_box()
+                    if box:
+                        await self.mark_pointer(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
                 await self._interact(action, locator)
             finally:
                 self.allow_mutation = False
@@ -322,12 +382,11 @@ class Browser:
 
     async def _point_action(self, action: Action) -> None:
         page = self.page
-        viewport = page.viewport_size
-        if not viewport:
-            raise LookupError("Browser viewport is unavailable.")
-        x = round(action.target.point[0] * (viewport["width"] - 1))
-        y = round(action.target.point[1] * (viewport["height"] - 1))
+        width, height = await page.evaluate("() => [innerWidth, innerHeight]")
+        x = round(action.target.point[0] * (width - 1))
+        y = round(action.target.point[1] * (height - 1))
         if action.kind == Kind.MOVE_MOUSE:
+            await self.mark_pointer(x, y)
             await page.mouse.move(x, y)
             return
         if action.kind not in {Kind.CLICK, Kind.DOUBLE_CLICK, Kind.RIGHT_CLICK}:
@@ -339,8 +398,27 @@ class Browser:
         )
         if not clickable:
             raise PermissionError("Coordinate fallback requires a visible control outside form inputs and links.")
+        await self.mark_pointer(x, y)
         await page.mouse.click(x, y, click_count=2 if action.kind == Kind.DOUBLE_CLICK else 1,
                                button="right" if action.kind == Kind.RIGHT_CLICK else "left")
+
+    async def mark_pointer(self, x: float, y: float) -> None:
+        if not self.pointer:
+            return
+        page = self.authorized_page()
+        width, height = await page.evaluate("() => [innerWidth, innerHeight]")
+        x, y = min(max(x, 0), width - 1), min(max(y, 0), height - 1)
+        await page.evaluate(POINTER, [x, y])
+        self.pointer(x / max(width - 1, 1), y / max(height - 1, 1))
+
+    async def clear_pointer(self) -> None:
+        from playwright.async_api import Error
+
+        self.pointer = None
+        if self.connected and self.page and not self.page.is_closed() and self.in_scope(self.page.url):
+            with suppress(Error, TimeoutError):
+                async with asyncio.timeout(1):
+                    await self.page.evaluate("document.querySelector('[data-openpilot-pointer]')?.remove()")
 
     async def _interact(self, action: Action, locator) -> None:
         match action.kind:
@@ -350,6 +428,8 @@ class Browser:
                 await locator.dblclick()
             case Kind.RIGHT_CLICK:
                 await locator.click(button="right")
+            case Kind.MOVE_MOUSE:
+                await locator.hover()
             case Kind.TYPE_TEXT:
                 await locator.fill(action.text)
             case Kind.SELECT:
@@ -369,5 +449,7 @@ class Browser:
                 if await dest.count() != 1 or not await dest.is_visible():
                     raise LookupError("The drop target is missing or ambiguous.")
                 await locator.drag_to(dest)
+                if self.pointer and (box := await dest.bounding_box()):
+                    await self.mark_pointer(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
             case _:
                 raise ValueError("The selected action is unavailable in this browser.")

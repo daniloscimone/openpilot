@@ -18,6 +18,8 @@ BROWSER = DESKTOP | {
 
 
 class Router:
+    computer_only = False
+
     def __init__(self, context: ContextEngine, terminal: Terminal):
         self.context = context
         self.terminal = terminal

@@ -9,6 +9,10 @@ BROWSER = re.compile(r"^(?:(?:il|un|the|a)\s+)?(?:browser|chromium)\b", re.I)
 DESTINATION = re.compile(r"^(?:https?://[^\s]+|(?:[a-z0-9-]+\.)+[a-z0-9-]+(?::\d+)?(?:[/?#][^\s]*)?)$", re.I)
 FOLLOW_ON = re.compile(r"\s*,?\s+(?:e(?: poi)?|poi|and(?: then)?|then)\s+(.+)$", re.I | re.S)
 FILE_SUFFIXES = (".md", ".txt", ".pdf", ".csv", ".json", ".py", ".js", ".ts", ".png", ".jpg", ".zip")
+SITES = {
+    "netacad": "https://www.netacad.com/",
+    "cisco networking academy": "https://www.netacad.com/",
+}
 
 
 @dataclass(frozen=True)
@@ -26,10 +30,10 @@ def browser_intent(objective: str) -> BrowserIntent | None:
     target = command.string[command.end():].strip()
     browser = BROWSER.match(target)
     if browser:
-        target = target[browser.end():].strip()
+        target = target[browser.end():].lstrip(" ,").strip()
         if not target.strip(".!?"):
             return BrowserIntent()
-        target = re.sub(r"^(?:(?:e(?: poi)?|and(?: then)?)\s+)?", "", target, flags=re.I)
+        target = re.sub(r"^(?:e(?: poi)?|and(?: then)?|poi|then)\s+", "", target, flags=re.I)
         visit = VISIT.match(target)
         if visit:
             target = target[visit.end():].strip()
@@ -38,11 +42,19 @@ def browser_intent(objective: str) -> BrowserIntent | None:
     site = re.match(r"^(?:il sito|la pagina|the site|the page)\s+", target, re.I)
     if site:
         target = target[site.end():]
+    for name, url in SITES.items():
+        if target.casefold().rstrip(" .?!") == name:
+            return BrowserIntent(url)
+        follow = FOLLOW_ON.fullmatch(target[len(name):])
+        if target[:len(name)].casefold() == name and follow:
+            return BrowserIntent(url, follow[1].strip())
     token = target.split(maxsplit=1)
     if not token:
         return None
     address = token[0].strip("<>").rstrip(".,;!")
     if not DESTINATION.fullmatch(address):
+        if browser:
+            return BrowserIntent(follow_on=target)
         return None
     if not (browser or site or visit_only or "://" in address) and address.casefold().endswith(FILE_SUFFIXES):
         return None
@@ -53,3 +65,14 @@ def browser_intent(objective: str) -> BrowserIntent | None:
     url = address if "://" in address else "https://" + address
     origin(url)
     return BrowserIntent(url, next_step[1].strip() if next_step else "")
+
+
+def task_site(objective: str) -> BrowserIntent | None:
+    directed = re.fullmatch(
+        r"(?:fai|completa|do|take|complete)\s+(?:il |the |a |un )?"
+        r"(?:test|quiz)\s+(?:su|on|at)\s+(.+)", objective.strip(), re.I,
+    )
+    if not directed:
+        return None
+    destination = browser_intent("Visita " + directed[1])
+    return BrowserIntent(destination.url, objective) if destination and not destination.follow_on else None

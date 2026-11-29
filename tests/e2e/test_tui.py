@@ -18,7 +18,7 @@ pytestmark = pytest.mark.skipif(not shutil.which("bun"), reason="Bun is unavaila
 
 
 @pytest.mark.parametrize("entrypoint", ["tui", "local"])
-def test_opentui_palette_and_ipc(tmp_path, entrypoint):
+def test_opentui_model_picker_and_ipc(tmp_path, entrypoint):
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 36, 120, 0, 0))
     env = {**os.environ, "TERM": "xterm-256color", "OPENPILOT_HOME": str(tmp_path)}
@@ -47,19 +47,17 @@ def test_opentui_palette_and_ipc(tmp_path, entrypoint):
             read_until(b"AI locale")
             os.write(master, b"\x1b")
             time.sleep(0.15)
-        os.write(master, b"\x10")
-        read_until(b"Find a command" if b"Instructions" in raw else b"Cerca un comando")
+        os.write(master, b"\x0f")
+        read_until(b"Locale")
+        os.write(master, b"2\r")
+        read_until(b"Provider API")
         os.write(master, b"\x1b")
         time.sleep(0.1)
-        os.write(master, b"/version\r")
-        read_until(f"openpilot. {__version__}".encode())
-        os.write(master, b"/permissions FULL\r")
-        read_until(b"FULL ACCESS")
-        assert b"Type FULL ACCESS" not in raw
+        assert b"FULL ACCESS" not in raw
+        assert b"Pilot Core" not in raw
         os.write(master, b"\x03")
-        read_until(b"Nessuna attivit")
         assert process.poll() is None
-        os.write(master, b"/exit\r")
+        os.write(master, b"\x11")
         limit = time.monotonic() + 8
         while process.poll() is None and time.monotonic() < limit:
             if select.select([master], [], [], 0.1)[0]:

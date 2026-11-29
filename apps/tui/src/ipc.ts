@@ -84,7 +84,7 @@ export class Ipc {
     return new Promise<T>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id)
-        reject(new Error("The agent took too long to reply. Use /status to check the current task."))
+        reject(new Error("The agent took too long to reply. Press Ctrl+C to stop the task."))
       }, timeouts[method] ?? 90_000)
       this.pending.set(id, { resolve: value => resolve(value as T), reject, timer })
       try {

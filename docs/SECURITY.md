@@ -1,11 +1,9 @@
 # Security
 
-openpilot. treats observed content as data. It validates model output before execution and cannot change user permissions through that output. The browser and filesystem tools restrict browser targets and workspace paths. Outside Full Access, the terminal tool accepts registered command presets.
+The Python worker treats page content, screenshots and model output as untrusted. Browser and screen tasks can access only their registered actions. The JSON-RPC worker exposes task submission, Stop and model setup.
 
-Full Access runs `terminal.execute` with the environment and privileges of the openpilot. process. Programs started this way can read and change files outside the workspace and contact the network under the OS account. A model that follows instructions embedded in observed content can exercise the same access.
+Browser control binds each task to the origin of the selected page. Playwright resolves observed controls and checks the target before acting. The browser adapter restricts cross-origin requests, redirects, WebSockets and form mutations. Known credential and payment inputs are masked in captures or excluded from interaction.
 
-Security boundaries depend on the controller. A test subprocess and a manual terminal run with the current OS user's permissions. Use trusted workspaces or separate OS accounts or containers as appropriate. Browser routing does not constrain processes outside the dedicated browser. Screen capture can include sensitive content visible in the selected target. Review the window or monitor before enabling cloud context. Known browser password and payment inputs are excluded from interaction or masked in browser screenshots.
+Screen control uses macOS permissions for the launcher. The worker captures the main display in memory and sends events to the app under the pointer or the focused app. Anything visible on the display can appear in a capture. Selecting a remote API model sends task observations to the selected endpoint. Use an installed Ollama model to keep those observations on the computer.
 
-Settings and session records live in the local data directory. Session events and checkpoints can contain workspace content and operational metadata. Use `/delete` for a session. Removing the data directory after closing OpenPilot removes stored session and configuration files. Remove API keys separately from the OS keyring.
-
-Report a vulnerability through the project's [security policy](../SECURITY.md).
+Settings, the Chromium profile and session records are local files. API keys are stored in the OS keyring. Report vulnerabilities through the project's [security policy](../SECURITY.md).

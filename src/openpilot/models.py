@@ -99,7 +99,7 @@ class Target(Model):
 
 
 class Expectation(Model):
-    kind: Literal["changed", "unchanged", "visible", "value", "checked", "url", "path", "exit_code", "text"]
+    kind: Literal["ok", "changed", "unchanged", "visible", "value", "checked", "url", "path", "exit_code", "text"]
     value: str | bool | int | None = None
     element: str | None = Field(default=None, pattern=r"^e[0-9]{1,3}$")
 
@@ -193,6 +193,7 @@ class ContextSnapshot(Model):
     files: tuple[str, ...] = ()
     terminal: str = ""
     image: bytes | None = Field(default=None, exclude=True, repr=False)
+    screen_hash: str = Field(default="", exclude=True, repr=False)
 
 
 class Result(Model):

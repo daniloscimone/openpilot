@@ -12,6 +12,8 @@ def check(expected: Expectation, before: ContextSnapshot, after: ContextSnapshot
         return False
     value = expected.value
     match expected.kind:
+        case "ok":
+            return True
         case "changed":
             return before.fingerprint != after.fingerprint or result.data.get("verified") is True
         case "unchanged":

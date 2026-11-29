@@ -63,6 +63,7 @@ class ProviderConfig(Model):
 
 class Settings(Model):
     reasoning: ProviderConfig = Field(default_factory=ProviderConfig)
+    computer_api: str | None = None
     vision: ProviderConfig | None = None
     provider_profiles: dict[str, ProviderConfig] = Field(default_factory=dict, max_length=16)
     model_roles: dict[str, str] = Field(default_factory=dict, max_length=5)

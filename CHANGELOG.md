@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0 development preview
+
+- Focused openpilot. on browser and macOS screen control. Sending a task starts it on the chosen surface without an in-app approval step.
+- Rebuilt the terminal interface around the task field and the Local or API model picker. Press Enter for Chromium, Ctrl+D for the screen and Ctrl+C to stop.
+- Added a virtual pointer for Playwright and macOS, and connected site opening and follow-up actions in a single request. “Open NetAcad” opens Cisco Networking Academy.
+- Removed the workspace, shell, database and scope commands from the user-facing CLI and JSON-RPC worker.
+
 ## 0.1.4 development preview
 
 - `/permissions full` activates Full Access for the session. The agent runs supported desktop and browser actions and terminal commands without per-action confirmation.

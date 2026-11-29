@@ -696,7 +696,8 @@ class Service:
                 previous = self.settings.reasoning
                 if previous.provider == "ollama" and previous.base_url == config.base_url and previous.model == tag:
                     config = previous
-                updated = self.settings.model_copy(update={"reasoning": config, "routing_policy": "local-only"})
+                updated = self.settings.model_copy(update={"reasoning": config, "routing_policy": "local-only",
+                                                          "computer_api": None})
                 save_settings(updated)
                 self.settings = updated
                 self.plan = None

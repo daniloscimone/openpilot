@@ -1,5 +1,5 @@
 # Interface architecture
 
-OpenTUI owns task input, settings, approvals, session history and dashboards. It reads actual worker events through local JSON-RPC.
+OpenTUI sends the objective and selected surface to the Python worker over [local JSON-RPC](../packages/protocol/README.md). It displays state, the last browser action and the final report. Its only settings panel selects a local or API model. The operating-system adapters draw the virtual pointer on the surface they control.
 
-On request, the worker opens a separate Qt process for an attachment preview or an authorized screen capture. The worker sends normalized PNG bytes or extracted text through an anonymous pipe. The window displays a snapshot and closes when the terminal session ends. Install the `preview` extra to enable it.
+The worker owns action validation, capture, browser and screen input, verification and cancellation. OpenTUI can stop a task during browser launch or model inference.

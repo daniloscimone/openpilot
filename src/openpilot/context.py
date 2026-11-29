@@ -15,7 +15,8 @@ from .workspace import Workspace
 class ContextEngine:
     def __init__(self, scope: Scope, browser: Browser | None, desktop: Desktop | None,
                  workspace: Workspace | None, *, screen_context: bool = True,
-                 attachments: tuple[Attachment, ...] = (), database: SQLiteReader | None = None):
+                 attachments: tuple[Attachment, ...] = (), database: SQLiteReader | None = None,
+                 fingerprint_browser_image: bool = True):
         self.scope = scope
         self.browser = browser
         self.desktop = desktop
@@ -23,6 +24,7 @@ class ContextEngine:
         self.screen_context = screen_context
         self.attachments = attachments
         self.database = database
+        self.fingerprint_browser_image = fingerprint_browser_image
         self.last_snapshot: ContextSnapshot | None = None
 
     async def capture(self, terminal: str = "", *, image: bool = False) -> ContextSnapshot:
@@ -62,7 +64,9 @@ class ContextEngine:
             sources.append("terminal")
         stable = {key: value for key, value in fields.items() if key not in {"cursor", "image"}}
         if fields.get("image"):
-            stable["screen_hash"] = hashlib.sha256(fields["image"]).hexdigest()
+            fields["screen_hash"] = hashlib.sha256(fields["image"]).hexdigest()
+            if fields["point_source"] == "desktop" or self.fingerprint_browser_image:
+                stable["screen_hash"] = fields["screen_hash"]
         fingerprint = hashlib.sha256(json.dumps(
             stable, sort_keys=True, default=lambda value: value.model_dump(mode="json"),
         ).encode()).hexdigest()

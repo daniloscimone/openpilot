@@ -1,13 +1,19 @@
-# Computer use
+# Browser and screen control
 
-Authorize an existing macOS window with `/windows <id>` or in the workspace view. The launcher needs Screen Recording and Accessibility permissions. Keep the selected window in front when the app requests focus. The agent stops physical input when the target loses focus.
+Send a task with **Enter** to use Chromium or **Ctrl+D** to use the main Mac screen. openpilot. runs supported actions as part of that request. Use **Ctrl+C** to stop. For screen tasks you can also use the default macOS stop shortcut, **Cmd+Option+Shift+Esc**.
 
-Use `/browser <url>` for a dedicated Chromium profile. Its structured locators, screenshots, authorization and actions share the same agent loop. Use `/preview screen` to open a read-only snapshot of the authorized source. The window closes when the TUI exits.
+## Browser
 
-In the browser window, navigate and sign in manually. Back in the TUI, run `/browser tabs` and select the tab by number. Opening or selecting a site activates Browser mode. An agent task can interact with the authorized site and asks before final submissions. To hand over a tab at another site, stop the current task and select the new tab. WebSockets and automated downloads are disabled in the dedicated profile.
+“Open the browser”, “Open NetAcad” and “Visit example.org” can open Chromium before model setup. Include the task in the same sentence, for example “Open the browser at http://127.0.0.1:8000 and complete the quiz.” A task without a site uses the current page in openpilot.’s browser. Open the needed page first if the browser is empty.
 
-Type `Apri il browser` to bring up Chromium or `Apri il browser e vai su example.org` to open a specific site. Both work before you configure an AI provider. A request such as `Visita example.org e poi riassumi la pagina` opens the site before handing the remaining instruction to the configured model. Cloud context still needs approval for the site. In Hybrid mode, web actions use Playwright and actions for an authorized desktop window use the macOS controller.
+The Playwright mouse draws a ring as it acts on controls. The Chromium profile is local and saves normal website sign-ins. Complete sign-ins and security challenges yourself, then send the task on the intended page. A task stays on its initial site. Follow external redirects and new sign-in tabs by hand.
 
-The browser stores cookies and local site data under the openpilot. data directory in `browser-profile`. The profile is separate from your usual browser. A failed page load leaves Chromium available for manual navigation. Use `/browser close` to close Chromium or `/exit` to quit openpilot. `Ctrl+C` stops the current task or cancels browser startup.
+## Screen on macOS
 
-The real desktop checks are listed in [Progress](PROGRESS.md). [Permissions](PERMISSIONS.md)
+The `computer` extra provides the macOS bindings. The launcher needs Screen Recording and Accessibility in System Settings. openpilot. captures the main display in memory and sends virtual mouse events to the app under the pointer. For typing, it uses the focused app. Put the target app where it is visible and choose a model that accepts images.
+
+## Model and data
+
+**Ctrl+O** opens model setup. Local Ollama models keep task observations on the computer. Selecting a remote API authorizes sending observations from the surface you use to that endpoint. Change the model from the same picker. API keys are saved in the OS keyring.
+
+See [Commands](COMMANDS.md) for the CLI and [Progress](PROGRESS.md) for verified browser, model and hardware coverage.

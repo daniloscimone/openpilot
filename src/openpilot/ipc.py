@@ -2,12 +2,11 @@ import asyncio
 import json
 import sys
 
+from .computer import ComputerService
 from .providers import provider_error
-from .service import Service
 
 VERSION = 1
 LIMIT = 262144
-ATTACHMENT_LIMIT = 23 * 1024 * 1024
 
 
 async def serve() -> None:
@@ -15,7 +14,7 @@ async def serve() -> None:
         sys.stdout.write(json.dumps({"jsonrpc": "2.0", "version": VERSION, **message}, ensure_ascii=False) + "\n")
         sys.stdout.flush()
 
-    service = Service(lambda event, data: write({"method": event, "params": data}))
+    service = ComputerService(lambda event, data: write({"method": event, "params": data}))
 
     async def handle(raw: bytes) -> None:
         ident = None
@@ -30,7 +29,7 @@ async def serve() -> None:
                 or not isinstance(request.get("params", {}), dict)
             ):
                 raise ValueError("Invalid protocol request.")
-            if len(raw) > LIMIT and request["method"] != "attachments.add":
+            if len(raw) > LIMIT:
                 raise ValueError("Request is too large.")
             result = await service.call(request["method"], request.get("params", {}))
             write({"id": ident, "result": result})
@@ -39,8 +38,8 @@ async def serve() -> None:
 
     requests: set[asyncio.Task] = set()
     try:
-        while raw := await asyncio.to_thread(sys.stdin.buffer.readline, ATTACHMENT_LIMIT + 1):
-            if len(raw) > ATTACHMENT_LIMIT:
+        while raw := await asyncio.to_thread(sys.stdin.buffer.readline, LIMIT + 1):
+            if len(raw) > LIMIT:
                 write({"id": None, "error": {"code": -32600, "message": "Request is too large."}})
                 break
             if len(requests) >= 20:
@@ -55,7 +54,7 @@ async def serve() -> None:
                             method = message.get("method")
                     except ValueError:
                         pass
-                if method not in ("agent.stop", "agent.status", "agent.approve") or len(requests) >= 24:
+                if method not in ("agent.stop", "agent.status") or len(requests) >= 24:
                     write({"id": ident, "error": {"code": -32001, "message": "Too many concurrent requests."}})
                     continue
             request = asyncio.create_task(handle(raw))

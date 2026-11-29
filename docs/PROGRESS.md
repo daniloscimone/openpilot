@@ -1,5 +1,13 @@
 # Progress
 
+## 0.2.0 · Browser and screen control
+
+- Passed 78 Python tests on macOS arm64, including a real OpenTUI PTY and two Chromium runs of the one-request quiz flow. One run opened the site from the task. The other reused the open page. Both drew the pointer, selected the answer and submitted the form with scripted model replies.
+- The JSON-RPC test rejected old scope, agent start and shell methods. Screen fixtures checked that a virtual click goes to the observed process and is dropped when the window changes.
+- Passed five Bun tests, Ruff, TypeScript, Oxlint and `pip check`. Built the wheel with both console entry points and verified `openpilot. 0.2.0` through the CLI.
+- A live Ollama run with cached `qwen2.5:0.5b` selected the correct radio answer in Chromium. It repeated the selection and stopped before submitting. No live cloud provider or NetAcad account was used.
+- macOS reported Screen Recording and Accessibility unavailable to the launcher. Physical screen capture and input remain unverified.
+
 ## 0.1.4 · Full Access
 
 - Passed 69 Python tests on macOS arm64, including a real OpenTUI PTY, an agent subprocess writing outside its launch directory and a Chromium form submission to a loopback fixture. The terminal test used a scripted planner.
