@@ -7,6 +7,7 @@
 - Passed five Bun tests, Ruff, TypeScript, Oxlint and `pip check`. Built the wheel with both console entry points and verified `openpilot. 0.2.0` through the CLI.
 - A live Ollama run with cached `qwen2.5:0.5b` selected the correct radio answer in Chromium. It repeated the selection and stopped before submitting. No live cloud provider or NetAcad account was used.
 - macOS reported Screen Recording and Accessibility unavailable to the launcher. Physical screen capture and input remain unverified.
+- Checked the English and Italian README links and command blocks before publishing to `main`. The source passed 78 Python tests and five Bun tests again. Ruff, TypeScript and Oxlint passed. The installed Ollama model `mimo-v2.6:latest` passed the structured connection probe on loopback.
 
 ## 0.1.4 · Full Access
 

@@ -1,6 +1,6 @@
 # openpilot.
 
-Control Chromium or your main macOS screen with a task written in plain language. openpilot. reads the visible interface, moves a virtual pointer, clicks, types and checks what happened. Choose an installed Ollama model or a model with your own API key.
+Control Chromium or your main macOS screen with a task written in plain language. openpilot. reads the visible interface, moves a virtual pointer, clicks, types and checks what happened. Use a model you already have in Ollama or connect an API model with your own key.
 
 [Italiano](README.it.md) · [Computer use](docs/COMPUTER_USE.md) · [Test results](docs/PROGRESS.md)
 
@@ -8,7 +8,7 @@ Control Chromium or your main macOS screen with a task written in plain language
 
 ## Install
 
-Use Python 3.12 and Bun 1.4.5. Install the browser extra for Chromium. Add the `computer` extra on macOS if you want screen control.
+Use Python 3.12 and Bun 1.4.5. The `browser` extra supports Chromium. On macOS, the `computer` extra adds screen control.
 
 ```sh
 git clone https://github.com/daniloscimone/openpilot.git
@@ -18,17 +18,37 @@ source .venv/bin/activate
 python -m pip install -e '.[browser,computer]'
 bun install --cwd apps/tui --frozen-lockfile
 python -m playwright install chromium
-pilot
+./.venv/bin/pilot --version
+./.venv/bin/pilot
 ```
 
-## Quick start
+If an existing `pilot --version` shows 0.1.x, check which executable your shell uses with `command -v pilot`. The commands above launch the copy in this checkout. A launcher installed separately uses its own copy.
 
-1. Press **Ctrl+O** to choose **Local** or **API**. Local uses Ollama. Choose a model that accepts images for screen control.
-2. Type “Open NetAcad” and press **Enter** to open Cisco Networking Academy. Sign in by hand if required. Describe the next task with that page open. The dedicated Chromium profile keeps your sign-in across sessions.
-3. To work on your main macOS screen, write the task and send it with **Ctrl+D**. Enable Screen Recording and Accessibility for your launcher in macOS Settings.
-4. Press **Ctrl+C** to stop or **Ctrl+Q** to quit.
+## Choose a model
 
-Each task runs on the selected surface as soon as you send it. Browser control stays on the task’s site. API selection sends the task and observations from that surface to the selected endpoint. API keys stay in the OS keyring, and screenshots are held in memory.
+Press **Ctrl+O**, then choose **Local** to use Ollama. If Ollama is running, select that server and one of its installed models. Choose **API** to select a provider, enter the model ID and save your key. An OpenAI-compatible service also needs its base URL.
+
+Ollama keeps task observations on your computer. With a remote API model, openpilot. sends the task and observations from the selected surface to that endpoint. It saves API keys in the operating system’s keyring and holds screenshots in memory.
+
+## Send a task
+
+| Key | Action |
+| --- | --- |
+| **Enter** | Run the task in Chromium |
+| **Ctrl+D** | Run the task on the main macOS screen |
+| **Ctrl+O** | Choose a model |
+| **Ctrl+C** | Stop the current task |
+| **Ctrl+Q** | Quit |
+
+### Browser
+
+Try “Open NetAcad” or “Visit example.org”. Opening a site by itself works before you select a model. If the site needs a sign-in, complete it by hand. Chromium uses a dedicated profile and can remember the session.
+
+With the page open, describe what you want to do. You can also give the URL and the task in one message. openpilot. starts on Enter, stays on that site and shows a ring where the virtual pointer acts.
+
+### macOS screen
+
+Make the target app visible on the main display. Choose a model that accepts images and enable **Screen Recording** and **Accessibility** for the terminal launching openpilot. in macOS System Settings. Write a task such as “Scroll down in the visible document” and press **Ctrl+D**.
 
 ## Try the practice quiz
 
@@ -38,11 +58,15 @@ Start the local fixture in another terminal.
 python -m http.server 8000 --bind 127.0.0.1 --directory examples/practice_quiz
 ```
 
-In openpilot., send “Open the browser at http://127.0.0.1:8000 and complete the practice quiz.” You can also pass that sentence to `openpilot run`. The fixture includes image questions, which require vision.
+In openpilot., send “Open the browser at http://127.0.0.1:8000 and complete the practice quiz.” The quiz includes image questions, which require a model with vision. The model’s ability to answer, use controls and complete the quiz depends on which model you choose.
+
+```sh
+./.venv/bin/openpilot run "Open the browser at http://127.0.0.1:8000 and complete the practice quiz"
+```
 
 ## Development
 
-The Python worker validates actions and calls the Playwright and macOS adapters. OpenTUI stays a separate client of the [local JSON-RPC protocol](packages/protocol/README.md). The older development documentation describes features from 0.1.x.
+OpenTUI sends the task to a Python worker over local JSON-RPC. The worker observes the target, asks the model for the next action, validates it, sends it to Playwright or macOS and observes the result. Some development guides describe the earlier 0.1.x series. [Local protocol](packages/protocol/README.md)
 
 ```sh
 ruff check src tests scripts

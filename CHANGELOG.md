@@ -6,6 +6,7 @@
 - Rebuilt the terminal interface around the task field and the Local or API model picker. Press Enter for Chromium, Ctrl+D for the screen and Ctrl+C to stop.
 - Added a virtual pointer for Playwright and macOS, and connected site opening and follow-up actions in a single request. “Open NetAcad” opens Cisco Networking Academy.
 - Removed the workspace, shell, database and scope commands from the user-facing CLI and JSON-RPC worker.
+- Expanded the English and Italian quick-start guides with model setup, keyboard shortcuts, the practice quiz and a way to identify an older local launcher.
 
 ## 0.1.4 development preview
 
