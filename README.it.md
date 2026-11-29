@@ -2,7 +2,7 @@
 
 Scrivi un’attività e openpilot. usa Chromium o lo schermo principale del Mac. Legge l’interfaccia visibile, muove un puntatore virtuale, fa clic, scrive e verifica il risultato. Puoi usare un modello che hai già in Ollama o collegare un modello tramite API con la tua chiave.
 
-[English](README.md) · [Uso del browser e dello schermo](docs/COMPUTER_USE.md) · [Risultati dei test](docs/PROGRESS.md)
+[English](README.md) · [Release](https://github.com/daniloscimone/openpilot/releases) · [Uso del browser e dello schermo](docs/COMPUTER_USE.md) · [Risultati dei test](docs/PROGRESS.md)
 
 ![Interfaccia terminale di openpilot. 0.2.0](docs/images/tui.png)
 

@@ -8,6 +8,7 @@
 - A live Ollama run with cached `qwen2.5:0.5b` selected the correct radio answer in Chromium. It repeated the selection and stopped before submitting. No live cloud provider or NetAcad account was used.
 - macOS reported Screen Recording and Accessibility unavailable to the launcher. Physical screen capture and input remain unverified.
 - Checked the English and Italian README links and command blocks before publishing to `main`. The source passed 78 Python tests and five Bun tests again. Ruff, TypeScript and Oxlint passed. The installed Ollama model `mimo-v2.6:latest` passed the structured connection probe on loopback.
+- Before tagging, checked the release workflow’s shell scripts, the changelog extraction and the wheel CLI. The wheel returned `openpilot. 0.2.0` and `doctor` reported a healthy SQLite database. The release workflow builds and verifies the Linux image on GitHub Actions.
 
 ## 0.1.4 · Full Access
 

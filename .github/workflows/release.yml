@@ -50,12 +50,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          NOTES="The source archive includes OpenTUI and the installer. The wheel contains the Python CLI. Use the source installation for interactive browser control. See docs/INSTALL.md and CHANGELOG.md."
+          notes=$(mktemp)
+          awk -v version="${RELEASE_TAG#v}" '
+            $1 == "##" {
+              if (found) exit
+              found = $2 == version
+              next
+            }
+            found {print}
+          ' CHANGELOG.md > "$notes"
+          test -s "$notes"
+          printf '\nUse the source archive for OpenTUI and interactive browser control. The wheel contains the Python CLI. [Install from source](%s/%s/blob/%s/docs/INSTALL.md).\n' \
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$RELEASE_TAG" >> "$notes"
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" dist/*.whl dist/SHA256SUMS --clobber
           else
             gh release create "$RELEASE_TAG" dist/*.whl dist/SHA256SUMS --verify-tag \
-              --title "openpilot. ${RELEASE_TAG#v}" --notes "$NOTES" --prerelease
+              --title "openpilot. ${RELEASE_TAG#v}" --notes-file "$notes" --prerelease
           fi
 
   package:
@@ -82,7 +93,7 @@ jobs:
             --label "org.opencontainers.image.licenses=Apache-2.0" \
             --tag "$IMAGE" dist
           test "$(docker run --rm --network none "$IMAGE" --version)" = "openpilot. ${RELEASE_TAG#v}"
-          docker run --rm --network none "$IMAGE" formats >/dev/null
+          docker run --rm --network none "$IMAGE" --json doctor >/dev/null
       - name: Publish to GitHub Packages
         env:
           GHCR_TOKEN: ${{ github.token }}

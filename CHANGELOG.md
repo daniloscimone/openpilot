@@ -7,6 +7,7 @@
 - Added a virtual pointer for Playwright and macOS, and connected site opening and follow-up actions in a single request. “Open NetAcad” opens Cisco Networking Academy.
 - Removed the workspace, shell, database and scope commands from the user-facing CLI and JSON-RPC worker.
 - Expanded the English and Italian quick-start guides with model setup, keyboard shortcuts, the practice quiz and a way to identify an older local launcher.
+- GitHub release notes use the version’s changelog entry. The Linux CLI package checks startup with `pilot doctor`.
 
 ## 0.1.4 development preview
 

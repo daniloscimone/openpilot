@@ -2,7 +2,7 @@
 
 Control Chromium or your main macOS screen with a task written in plain language. openpilot. reads the visible interface, moves a virtual pointer, clicks, types and checks what happened. Use a model you already have in Ollama or connect an API model with your own key.
 
-[Italiano](README.it.md) · [Computer use](docs/COMPUTER_USE.md) · [Test results](docs/PROGRESS.md)
+[Italiano](README.it.md) · [Releases](https://github.com/daniloscimone/openpilot/releases) · [Computer use](docs/COMPUTER_USE.md) · [Test results](docs/PROGRESS.md)
 
 ![openpilot. 0.2.0 terminal interface](docs/images/tui.png)
 

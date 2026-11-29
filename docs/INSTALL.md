@@ -5,19 +5,19 @@ For guided source setup, see [Installation](INSTALLATION.md). For manual setup, 
 ```sh
 python3.12 -m venv .venv
 source .venv/bin/activate
-python -m pip install -e '.[browser,computer,preview,media,dev]'
+python -m pip install -e '.[browser,computer]'
 bun install --cwd apps/tui --frozen-lockfile
 python -m playwright install chromium
 openpilot doctor
 pilot
 ```
 
-For headless browser tests on Linux, install Chromium dependencies with `python -m playwright install --with-deps chromium`. Install `computer` for macOS capture and input, and `preview` for optional read-only preview windows. Desktop capture and physical input use macOS APIs.
+For headless browser tests on Linux, install Chromium dependencies with `python -m playwright install --with-deps chromium`. The `computer` extra adds macOS capture and input.
 
-On macOS, grant the launcher permissions under System Settings → Privacy & Security → Screen & System Audio Recording and Accessibility. Restart the launcher and check `openpilot doctor`. Use a window created for testing before enabling desktop input. Select it with `/windows <id>` and keep it accessible in the foreground when the agent requests focus.
+On macOS, grant the launcher access under System Settings → Privacy & Security → Screen & System Audio Recording and Accessibility. Restart the launcher and check `openpilot doctor`. In the TUI, press Ctrl+O to choose a model that accepts images. Bring the target app onto the main display, write the task and press Ctrl+D.
 
 Use `openpilot local` to connect to Ollama running locally or install it on macOS 14 and later. The menu shows the download size and asks before installing a model. [Local models](LOCAL_MODELS.md)
 
 If Chromium cannot launch, check the browser path and permissions with `openpilot doctor`. If the TUI cannot launch, verify Bun is in PATH and run the frozen install from the checkout. If a cloud request fails, verify the model ID, endpoint, API key and the provider's response code.
 
-GitHub Releases provides source archives, a Python CLI wheel and its SHA-256 checksum. The headless package in GitHub Container Registry runs the CLI on Linux x86-64. Install from source for OpenTUI and interactive browser control.
+GitHub Releases provides source archives, a Python CLI wheel and its SHA-256 checksum. Use a source archive or checkout for OpenTUI and interactive browser control. GitHub Container Registry also distributes a versioned CLI image for Linux x86-64. [GitHub Releases](https://github.com/daniloscimone/openpilot/releases) · [Container package](https://github.com/daniloscimone/openpilot/pkgs/container/openpilot)
