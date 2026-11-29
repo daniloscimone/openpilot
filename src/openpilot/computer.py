@@ -1,10 +1,12 @@
 import asyncio
 import io
 import secrets
+from urllib.parse import urlsplit
 
 from PIL import Image
 
 from .agent import Agent
+from .browser import origin
 from .config import ProviderConfig, save_settings
 from .context import ContextEngine
 from .intent import browser_intent, task_site
@@ -32,7 +34,7 @@ FRONTEND_METHODS = {
 class ComputerPermissions(Permissions):
     def decide(self, action: Action, context: ContextSnapshot, route: str) -> Decision:
         if route == "core":
-            allowed = action.kind in CORE
+            allowed = action.kind in CORE or (action.kind == Kind.SCREENSHOT and self.scope.mode == Mode.BROWSER)
         elif route == "browser" and self.scope.mode == Mode.BROWSER:
             allowed = action.kind in BROWSER_ACTIONS and "browser" in context.sources
         elif route == "desktop" and self.scope.mode == Mode.DESKTOP:
@@ -44,8 +46,11 @@ class ComputerPermissions(Permissions):
 
 class ComputerRouter(Router):
     computer_only = True
+    browser_vision = False
 
     def available(self) -> list[str]:
+        if self.context.browser and self.browser_vision:
+            return sorted(BROWSER_ACTIONS | {Kind.SCREENSHOT})
         return sorted(BROWSER_ACTIONS if self.context.browser else SCREEN_ACTIONS)
 
     def route(self, action: Action) -> str:
@@ -119,15 +124,24 @@ class ComputerService(Service):
             return self.launch_control(objective, scope, desktop=Screen(monitor, display, self.pointer("screen")))
 
         intent = browser_intent(objective)
+        directed = None
         if intent is None or (intent.url is None and intent.follow_on):
-            intent = task_site(intent.follow_on if intent else objective) or intent
+            directed = task_site(intent.follow_on if intent else objective)
+            intent = directed or intent
+        if directed and self.browser and self.browser.connected and urlsplit(directed.url).path in {"", "/"}:
+            current = await self.browser.select_current_page()
+            if current and matching_site(current, directed.url):
+                scope = Scope(mode=Mode.BROWSER, browser_url=current)
+                return self.launch_control(directed.follow_on, scope, browser=self.browser)
         if intent is not None or not self.browser or not self.browser.connected:
             opened = await self.open_browser(intent.url if intent else None)
             if opened["browser_warning"] or (intent and not intent.follow_on):
                 return {**opened, "handled": "browser"}
         url = await self.browser.select_current_page(intent.url if intent else None)
         if not url:
-            raise LookupError("Open the page for this task or include its URL in your request.")
+            if self.settings.language == "it":
+                raise LookupError("Apri la pagina nel browser di openpilot. o scrivi il suo URL nella richiesta.")
+            raise LookupError("Open the page in the openpilot. browser or include its URL in your request.")
         scope = Scope(mode=Mode.BROWSER, browser_url=url)
         return self.launch_control(intent.follow_on if intent else objective, scope, browser=self.browser)
 
@@ -147,9 +161,11 @@ class ComputerService(Service):
             raise PermissionError("Choose an installed Ollama model or configure an API model.")
         scope = scope.model_copy(update={"cloud_context": not config.local})
         self.scope = scope
-        context = ContextEngine(scope, browser, desktop, None, fingerprint_browser_image=False)
+        context = ContextEngine(scope, browser, desktop, None, focused_browser=browser is not None)
         router = ComputerRouter(context, Terminal(self.emit))
-        provider = Provider(config)
+        if config.provider == "ollama" and config.timeout == ProviderConfig.model_fields["timeout"].default:
+            config = config.model_copy(update={"timeout": 120})
+        provider = Provider(config, runtime={"ollama_think": False})
         planner = Planner(provider, computer_only=True)
         saved = self.db.create(safe_text(objective, 12000), scope, config.provider, config.model)
         self.selected = saved
@@ -177,10 +193,7 @@ class ComputerService(Service):
                             probe = await provider.probe(buffer.getvalue(), answer)
                         if not probe["vision"]:
                             raise RuntimeError("Choose a model that can read screenshots for screen control.")
-                    if browser and vision:
-                        # The existing capture path uses preview to enable a masked browser screenshot.
-                        scope_with_image = scope.model_copy(update={"preview": True})
-                        context.scope = agent.permissions.scope = scope_with_image
+                    router.browser_vision = bool(browser and vision)
                     await agent.run(objective)
             except asyncio.CancelledError:
                 raise
@@ -205,3 +218,10 @@ class ComputerService(Service):
 
 def api_target(config: ProviderConfig) -> str:
     return "|".join((config.provider, config.base_url, config.model, config.credential_profile))
+
+
+def matching_site(current: str, requested: str) -> bool:
+    actual = origin(current)
+    target = origin(requested)
+    netacad = {("https", "www.netacad.com", 443), ("https", "netacad.com", 443)}
+    return actual == target or (actual in netacad and target in netacad)

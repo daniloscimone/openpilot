@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1 development preview
+
+- Reduce browser prompts to the visible content and relevant controls. Vision models request a screenshot when they need one, and openpilot. resizes that image before sending it.
+- Give local Ollama tasks up to 120 seconds per request when using the default timeout. Remember when Ollama rejects structured output and use a short JSON prompt for the rest of the task.
+- Recognize Chrome in browser requests and reuse the open NetAcad page when a task names the site.
+
 ## 0.2.0 development preview
 
 - Focused openpilot. on browser and macOS screen control. Sending a task starts it on the chosen surface without an in-app approval step.

@@ -14,17 +14,21 @@ from openpilot.providers import Reply
 
 
 @pytest.mark.browser
-@pytest.mark.parametrize("already_open", [False, True])
-async def test_single_request_opens_answers_and_submits_with_a_virtual_pointer(tmp_path, monkeypatch, already_open):
+@pytest.mark.parametrize(("already_open", "visual"), [(False, False), (True, False), (False, True)])
+async def test_single_request_opens_answers_and_submits_with_a_virtual_pointer(tmp_path, monkeypatch, already_open,
+                                                                             visual):
     async def serve_question(reader, writer):
         try:
             headers = await reader.readuntil(b"\r\n\r\n")
             path = headers.split()[1].decode()
             if urlsplit(path).query == "answer=4":
-                body = b"<p>Quiz submitted</p>"
+                main = b"<p>Quiz submitted</p>"
             else:
-                body = (b"<form><p>What is 2 + 2?</p><label><input type=radio name=answer value=4>4</label>"
+                main = (b"<span role='timer'>Remaining time</span>"
+                        b"<form><p>What is 2 + 2?</p><label><input type=radio name=answer value=4>4</label>"
                         b"<button>Submit</button></form>")
+            body = (b"<div style='display:flex'><aside style='height:200px;overflow:auto'>"
+                    + b"<button>Previous module</button><br>" * 150 + b"</aside><main>" + main + b"</main></div>")
             writer.write(b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\n\r\n" + body)
             await writer.drain()
         finally:
@@ -34,20 +38,31 @@ async def test_single_request_opens_answers_and_submits_with_a_virtual_pointer(t
     monkeypatch.setattr("openpilot.service.Browser", partial(Browser, headless=True))
     events = []
     service = ComputerService(lambda *event: events.append(event), settings=Settings(reasoning=ProviderConfig(
-        provider="compatible", endpoint="http://127.0.0.1:12345/v1", model="fixture",
+        provider="compatible", endpoint="http://127.0.0.1:12345/v1", model="fixture", vision_verified=True,
     )))
 
-    async def respond(self, system, user, image=None, *, schema):
+    async def respond(self, system, user, image=None, **kwargs):
         assert "trusted_tools" in system or "Verify the complete" in system
-        assert image is None
+        assert len(system) < 2400 and len(user) < 4000
         data = json.loads(user)
         assert data["trusted_objective"] == "fai il test"
         assert not {"terminal.execute", "filesystem.write", "request_confirmation"} & set(data["trusted_tools"])
         obs = data["untrusted_observation"]
+        assert "Previous module" not in obs["text"]
+        assert "Remaining time" not in obs["text"]
         if "Verify the complete" in system:
+            assert any(item.get("control") == "Submit" and item["action"] == "click" and item["verified"]
+                       for item in data["untrusted_action_results"])
             return Reply('{"met":true,"report":"Quiz inviato."}', 2)
         if "Quiz submitted" in obs["text"]:
-            return Reply('{"kind":"finish","reason":"Check submission","evidence":"Quiz submitted"}', 2)
+            return Reply('{"kind":"finish","text":"Quiz submitted"}', 2)
+        if visual and service.agent.actions == 0:
+            if image is None:
+                assert "screenshot" in data["trusted_tools"]
+                return Reply('{"kind":"screenshot","reason":"Inspect the layout"}', 2)
+            assert "screenshot" not in data["trusted_tools"]
+            return Reply('{"kind":"move_mouse","point":[0.5,0.5],"reason":"Move the pointer"}', 2)
+        assert image is None
         assert "What is 2 + 2?" in obs["text"]
         radio = next(item for item in obs["elements"] if item["role"] == "radio")
         submit = next(item for item in obs["elements"] if item["name"] == "Submit")
@@ -79,9 +94,9 @@ async def test_single_request_opens_answers_and_submits_with_a_virtual_pointer(t
             assert result["surface"] == "browser"
             await asyncio.wait_for(service.task, 20)
             assert service.agent.state == State.COMPLETED, service.agent.report
-            assert service.agent.actions == 2
+            assert service.agent.actions == (3 if visual else 2)
             assert all(method != "agent.confirmation" for method, _ in events)
-            assert len([event for event in events if event[0] == "computer.pointer"]) == 2
+            assert len([event for event in events if event[0] == "computer.pointer"]) == (3 if visual else 2)
             assert await service.browser.page.locator("[data-openpilot-pointer]").count() == 0
             assert "Quiz submitted" in await service.browser.page.inner_text("body")
         finally:

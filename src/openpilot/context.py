@@ -16,7 +16,7 @@ class ContextEngine:
     def __init__(self, scope: Scope, browser: Browser | None, desktop: Desktop | None,
                  workspace: Workspace | None, *, screen_context: bool = True,
                  attachments: tuple[Attachment, ...] = (), database: SQLiteReader | None = None,
-                 fingerprint_browser_image: bool = True):
+                 focused_browser: bool = False):
         self.scope = scope
         self.browser = browser
         self.desktop = desktop
@@ -24,15 +24,16 @@ class ContextEngine:
         self.screen_context = screen_context
         self.attachments = attachments
         self.database = database
-        self.fingerprint_browser_image = fingerprint_browser_image
+        self.focused_browser = focused_browser
         self.last_snapshot: ContextSnapshot | None = None
 
     async def capture(self, terminal: str = "", *, image: bool = False) -> ContextSnapshot:
         fields = {}
         sources = []
         if self.browser and self.scope.mode in {Mode.HYBRID, Mode.BROWSER}:
-            fields.update(await self.browser.snapshot())
-            parts = urlsplit(fields["url"])
+            fields.update(await self.browser.snapshot(focused=True) if self.focused_browser else await self.browser.snapshot())
+            browser_location = fields["url"]
+            parts = urlsplit(browser_location)
             fields["url"] = urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
             sources.append("browser")
             if image and self.screen_context:
@@ -63,9 +64,13 @@ class ContextEngine:
             fields["terminal"] = terminal[-4000:]
             sources.append("terminal")
         stable = {key: value for key, value in fields.items() if key not in {"cursor", "image"}}
+        if self.focused_browser:
+            stable.pop("point_source", None)
+            if "browser" in sources:
+                stable["navigation"] = browser_location
         if fields.get("image"):
             fields["screen_hash"] = hashlib.sha256(fields["image"]).hexdigest()
-            if fields["point_source"] == "desktop" or self.fingerprint_browser_image:
+            if fields["point_source"] == "desktop" or not self.focused_browser:
                 stable["screen_hash"] = fields["screen_hash"]
         fingerprint = hashlib.sha256(json.dumps(
             stable, sort_keys=True, default=lambda value: value.model_dump(mode="json"),

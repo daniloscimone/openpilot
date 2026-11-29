@@ -5,12 +5,15 @@ from .browser import origin
 
 OPEN = re.compile(r"^(?:(?:per favore|please)[, ]+)?(?:apri|avvia|riapri|lancia|open|launch|reopen)\s+", re.I)
 VISIT = re.compile(r"^(?:(?:per favore|please)[, ]+)?(?:vai\s+(?:su|a|all['’])|visita|go to|visit|navigate to)\s*", re.I)
-BROWSER = re.compile(r"^(?:(?:il|un|the|a)\s+)?(?:browser|chromium)\b", re.I)
+BROWSER_NAME = r"(?:browser|chromium|(?:google\s+)?chrome)"
+BROWSER = re.compile(r"^(?:(?:il|un|the|a)\s+)?" + BROWSER_NAME + r"\b", re.I)
 DESTINATION = re.compile(r"^(?:https?://[^\s]+|(?:[a-z0-9-]+\.)+[a-z0-9-]+(?::\d+)?(?:[/?#][^\s]*)?)$", re.I)
 FOLLOW_ON = re.compile(r"\s*,?\s+(?:e(?: poi)?|poi|and(?: then)?|then)\s+(.+)$", re.I | re.S)
 FILE_SUFFIXES = (".md", ".txt", ".pdf", ".csv", ".json", ".py", ".js", ".ts", ".png", ".jpg", ".zip")
 SITES = {
     "netacad": "https://www.netacad.com/",
+    "netacad.com": "https://www.netacad.com/",
+    "www.netacad.com": "https://www.netacad.com/",
     "cisco networking academy": "https://www.netacad.com/",
 }
 
@@ -68,11 +71,17 @@ def browser_intent(objective: str) -> BrowserIntent | None:
 
 
 def task_site(objective: str) -> BrowserIntent | None:
+    text = re.sub(
+        r"^(?:usa|use)\s+(?:(?:il|the)\s+)?" + BROWSER_NAME
+        + r"\s+(?:e|and|per|to)\s+(?:prendi (?:il )?controllo del mio (?:pc|computer) per\s+)?",
+        "", objective.strip(), flags=re.I,
+    )
     directed = re.fullmatch(
-        r"(?:fai|completa|do|take|complete)\s+(?:il |the |a |un )?"
-        r"(?:test|quiz)\s+(?:su|on|at)\s+(.+)", objective.strip(), re.I,
+        r"(?:fai|fammi|farmi|completa|do|take|complete)\s+"
+        r"(?:(?:tutti|all)\s+)?(?:(?:il|i|the|a|un)\s+)?"
+        r"(?:test|quiz|esame(?: finale)?|exam)\s+(?:di|su|on|at)\s+(.+)", text, re.I,
     )
     if not directed:
         return None
     destination = browser_intent("Visita " + directed[1])
-    return BrowserIntent(destination.url, objective) if destination and not destination.follow_on else None
+    return BrowserIntent(destination.url, objective) if destination and destination.url and not destination.follow_on else None

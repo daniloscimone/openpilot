@@ -9,7 +9,8 @@ from .permissions import SENSITIVE_WORDS
 from .privacy import safe_text
 
 # Only user-visible content. Never read markup, storage, scripts, password values or hidden inputs.
-VISIBLE_CONTROLS = """(nodes) => nodes.flatMap((node) => {
+VISIBLE_CONTROLS = """(nodes, focused) => {
+  const controls = nodes.flatMap((node) => {
   const rect = node.getBoundingClientRect();
   if (!rect.width || !rect.height || !node.checkVisibility({visibilityProperty:true,
       opacityProperty:true}) || node.closest('[aria-hidden=true], [hidden], [inert]')) return [];
@@ -38,11 +39,41 @@ VISIBLE_CONTROLS = """(nodes) => nodes.flatMap((node) => {
   const top = Math.max(0, rect.top), bottom = Math.min(innerHeight, rect.bottom);
   const bounds = right > left && bottom > top ? [left / innerWidth, top / innerHeight,
     (right - left) / innerWidth, (bottom - top) / innerHeight] : null;
-  return [{role, bounds, name:name.trim().slice(0,240), text:visibleText.trim().slice(0,500),
+  if (focused && (!name.trim() || (node.disabled || node.getAttribute('aria-disabled') === 'true'))) return [];
+  const priority = Number(Boolean(bounds)) * 2 +
+    Number(Boolean(node.closest('main, [role=main], article, form, dialog, [role=dialog]'))) * 3 -
+    Number(Boolean(node.closest('aside, nav, [role=navigation], header, footer'))) * 2;
+  return [{role, bounds, priority, name:name.trim().slice(0,240), text:visibleText.trim().slice(0,500),
      value: tag === 'select' ? (node.selectedOptions[0]?.label ?? null) :
       'value' in node ? String(node.value).slice(0,1000) : null, checked,
     risk: tag === 'button' && node.type === 'submit' || ['submit','image','reset'].includes(type)}];
-}).slice(0,120)"""
+  });
+  if (focused) controls.sort((a, b) => b.priority - a.priority);
+  return controls.slice(0, focused ? 32 : 120);
+}"""
+
+FOCUSED_TEXT = """() => {
+  const regions = [...document.querySelectorAll('dialog[open], [role=dialog], main, [role=main], article')]
+    .filter(node => node.checkVisibility({visibilityProperty:true, opacityProperty:true}) && node.innerText.trim());
+  const root = regions.find(node => node.matches('dialog[open], [role=dialog]')) ??
+    regions.find(node => node.matches('main, [role=main]')) ?? regions[0] ?? document.body;
+  const range = document.createRange();
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const lines = [];
+  let length = 0;
+  for (let node = walk.nextNode(); node && length < 3400; node = walk.nextNode()) {
+    const text = node.textContent.replace(/\\s+/g, ' ').trim();
+    if (!text || node.parentElement.closest('script, style, [hidden], [aria-hidden=true], [inert], [role=timer]') ||
+        !node.parentElement.checkVisibility({visibilityProperty:true, opacityProperty:true})) continue;
+    range.selectNodeContents(node);
+    if (![...range.getClientRects()].some(rect =>
+        rect.width && rect.height && rect.bottom > 0 && rect.top < innerHeight &&
+        rect.right > 0 && rect.left < innerWidth)) continue;
+    lines.push(text);
+    length += text.length + 1;
+  }
+  return lines.join('\\n').slice(0, 3400);
+}"""
 
 SELECTOR = (
     "button, a[href], input, select, textarea, [contenteditable=true], [draggable=true],"
@@ -278,15 +309,18 @@ class Browser:
             raise PermissionError("The site changed. Use /browser tabs and /browser use <id> to select it.")
         return page
 
-    async def snapshot(self) -> dict:
+    async def snapshot(self, *, focused: bool = False) -> dict:
         page = self.authorized_page()
         frames = [frame for frame in page.frames if self.in_scope(frame.url)]
         entries = []
         self.frames = dict(enumerate(frames[:12]))
         text = []
         for index, frame in self.frames.items():
-            text.append(safe_text(await frame.locator("body").inner_text(timeout=1500), 5000))
-            for item in await frame.locator(SELECTOR).evaluate_all(VISIBLE_CONTROLS):
+            if focused:
+                text.append(safe_text(await frame.evaluate(FOCUSED_TEXT), 3400))
+            else:
+                text.append(safe_text(await frame.locator("body").inner_text(timeout=1500), 5000))
+            for item in await frame.locator(SELECTOR).evaluate_all(VISIBLE_CONTROLS, focused):
                 name = safe_text(item["name"], 240)
                 entries.append(Element(
                     ref=f"e{len(entries)}", role=item["role"], name=name,

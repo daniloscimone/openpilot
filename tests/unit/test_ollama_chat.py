@@ -70,3 +70,19 @@ async def test_ollama_does_not_retry_a_remote_model(ollama):
     with pytest.raises(RuntimeError, match="Choose a local Ollama model"):
         await set_reply("", remote=True).probe()
     assert len(requests) == 1
+
+
+async def test_ollama_remembers_unsupported_format_and_keeps_fallback_prompt_small(ollama):
+    set_reply, requests = ollama
+    provider = set_reply('{"kind":"click"}')
+    schema = {"enum": list(range(1000))}
+    for _ in range(2):
+        await provider.chat("Select the visible control.", "button e1", schema=schema,
+                            fallback_instructions="Use fields kind and element.", fallback_token_limit=512)
+    assert len(requests) == 3
+    assert requests[0]["format"] == schema
+    for fallback in requests[1:]:
+        assert "format" not in fallback
+        assert fallback["messages"][-1]["content"].endswith("Use fields kind and element.")
+        assert "enum" not in fallback["messages"][0]["content"]
+        assert fallback["options"]["num_predict"] == 512

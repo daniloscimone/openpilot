@@ -97,7 +97,7 @@ class Agent:
             and self.router.details(action, route) == details
         )
 
-    async def snapshot(self):
+    async def snapshot(self, *, visual: bool = False):
         terminal = self.router.terminal.last_output
         if self.router.full_access and any(
             self.permissions.granted("terminal", kind) for kind in COMMANDS
@@ -105,7 +105,7 @@ class Agent:
             terminal = f"Working directory: {self.router.terminal_cwd}\n{terminal[-3000:]}"
         context = await self.router.context.capture(
             terminal,
-            image=self.permissions.scope.preview or bool(
+            image=visual or self.permissions.scope.preview or bool(
                 self.planner.vision and self.planner.vision.config.vision_verified),
         )
         self.publish("agent.context", context.model_dump(mode="json"))
@@ -175,6 +175,14 @@ class Agent:
                     self.pause()
                     self.publish("agent.notice", {"text": safe_text(action.text or action.reason)})
                     continue
+                if self.router.computer_only and action.kind == Kind.SCREENSHOT:
+                    if self.permissions.decide(action, before, "core") != Decision.ALLOW:
+                        raise PermissionError("The permission policy denied the screenshot.")
+                    if before.image is not None:
+                        raise RuntimeError("Use the screenshot already provided.")
+                    before = await self.snapshot(visual=True)
+                    failures = 0
+                    continue
                 if action.kind == Kind.FINISH:
                     before = await self.snapshot()
                     if action.expected.kind not in {"ok", "changed", "unchanged"} and check(
@@ -189,8 +197,9 @@ class Agent:
                             return self.state
                     raise RuntimeError("Fresh evidence did not verify the complete objective.")
                 route = self.router.route(action)
-                observed = await self.snapshot()
                 point = action.target.point if action.target else None
+                observed = await self.snapshot(visual=self.router.computer_only and before.point_source == "browser"
+                                               and point is not None)
                 if before.fingerprint != observed.fingerprint or (
                     self.router.computer_only and point is not None and before.screen_hash != observed.screen_hash
                 ):
@@ -254,6 +263,10 @@ class Agent:
                 event = {"action": action.kind, "route": route, "target": serial["target"], "verified": verified,
                          "detail": safe_text(result.detail, 3500), "data": result.data,
                          "evidence": action.expected.model_dump(mode="json") if verified else None}
+                if self.router.computer_only and action.target and action.target.element:
+                    control = next((item for item in before.elements if item.ref == action.target.element), None)
+                    if control:
+                        event["control"] = control.name
                 self.history.append(event)
                 self.publish("action.result", event)
                 if not verified:

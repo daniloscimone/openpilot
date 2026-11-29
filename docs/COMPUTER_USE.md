@@ -6,7 +6,9 @@ Send a task with **Enter** to use Chromium or **Ctrl+D** to use the main Mac scr
 
 “Open the browser”, “Open NetAcad” and “Visit example.org” can open Chromium before model setup. Include the task in the same sentence, for example “Open the browser at http://127.0.0.1:8000 and complete the quiz.” A task without a site uses the current page in openpilot.’s browser. Open the needed page first if the browser is empty.
 
-The Playwright mouse draws a ring as it acts on controls. The Chromium profile is local and saves normal website sign-ins. Complete sign-ins and security challenges yourself, then send the task on the intended page. A task stays on its initial site. Follow external redirects and new sign-in tabs by hand.
+The Playwright mouse draws a ring as it acts on controls. Use the Chromium window opened by openpilot. Its local profile saves normal website sign-ins. Complete sign-ins and security challenges yourself, then send the task on the intended page. A task stays on its initial site. Follow external redirects and new sign-in tabs by hand.
+
+The model starts with text and controls from the visible page. When it needs an image and supports vision, it can request a screenshot for the next action. A named site in the task can reuse its current openpilot. tab.
 
 ## Screen on macOS
 

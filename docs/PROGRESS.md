@@ -1,5 +1,11 @@
 # Progress
 
+## 0.2.1 · Ollama browser tasks
+
+- Passed 81 Python tests and five Bun tests on macOS arm64. Ruff, TypeScript, Oxlint and `pip check` passed. Built the wheel from a clean source snapshot and verified `openpilot. 0.2.1` through the CLI.
+- Chromium fixtures exercised a quiz beside 150 sidebar controls, the existing-tab flow and a screenshot requested by the planner before moving the virtual pointer. Ollama fixtures checked that the worker remembers a structured-output rejection and uses a compact fallback prompt.
+- A live run on local Ollama with the existing `mimo-v2.6:latest` model completed a one-question loopback quiz next to 160 sidebar controls. It opened the quiz, chose the correct answer, submitted it and verified the visible score of 1/1. The five successful model calls used 1,003–1,279 prompt tokens and took 10.79–15.11 seconds each. All five calls used the text observation. The test used no live NetAcad account.
+
 ## 0.2.0 · Browser and screen control
 
 - Passed 78 Python tests on macOS arm64, including a real OpenTUI PTY and two Chromium runs of the one-request quiz flow. One run opened the site from the task. The other reused the open page. Both drew the pointer, selected the answer and submitted the form with scripted model replies.

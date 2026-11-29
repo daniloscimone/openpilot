@@ -42,6 +42,7 @@ class Provider:
     def __init__(self, config: ProviderConfig, *, runtime: dict | None = None):
         self.config = config
         self.runtime = runtime or {}
+        self._ollama_prompt_json = False
 
     async def _request(self, method: str, path: str, payload: dict | None = None) -> dict:
         config = self.config
@@ -83,7 +84,8 @@ class Provider:
         return [str(item.get("id") or item.get("name", "")).removeprefix("models/") for item in values]
 
     async def chat(self, system: str, user: str, image: bytes | None = None,
-                   *, schema: dict | None = None, fallback_token_limit: int | None = None) -> Reply:
+                   *, schema: dict | None = None, fallback_token_limit: int | None = None,
+                   fallback_instructions: str | None = None) -> Reply:
         config = self.config
         if not config.model:
             raise ValueError("Select an AI model.")
@@ -100,17 +102,24 @@ class Provider:
                             "num_ctx": self.runtime.get("ollama_context", 8192)},
                 "keep_alive": self.runtime.get("keep_alive", "5m"),
             }
-            try:
-                data = await self._request("POST", "/api/chat", payload)
-            except _OllamaFormatUnavailable:
-                if config.model.casefold().endswith((":cloud", "-cloud")) or (await self.installed_model())["remote"]:
-                    raise RuntimeError("Choose a local Ollama model for JSON compatibility mode.") from None
+            if "ollama_think" in self.runtime:
+                payload["think"] = self.runtime["ollama_think"]
+            if not self._ollama_prompt_json:
+                try:
+                    data = await self._request("POST", "/api/chat", payload)
+                except _OllamaFormatUnavailable:
+                    if config.model.casefold().endswith((":cloud", "-cloud")) or (await self.installed_model())["remote"]:
+                        raise RuntimeError("Choose a local Ollama model for JSON compatibility mode.") from None
+                    self._ollama_prompt_json = True
+            if self._ollama_prompt_json:
                 payload.pop("format")
                 payload["think"] = False
                 if fallback_token_limit is not None:
                     payload["options"]["num_predict"] = min(output, fallback_token_limit)
                 instructions = system + "\nReturn one JSON object with no surrounding text."
-                if schema:
+                if fallback_instructions is not None:
+                    messages[-1]["content"] += "\n\n" + fallback_instructions
+                elif schema:
                     instructions += "\nJSON schema:\n" + json.dumps(schema, separators=(",", ":"))
                 messages[0]["content"] = instructions
                 data = await self._request("POST", "/api/chat", payload)
