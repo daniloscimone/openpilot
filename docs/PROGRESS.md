@@ -1,5 +1,13 @@
 # Progress
 
+## 0.4.1 · CI portability fixes
+
+The 0.4.0 source reached `main`. The Windows job failed to decode the changelog with its default encoding. The Linux x64 job failed two model setup tests because the runner had no Ollama server. The 0.4.1 changes read project metadata as UTF-8 and give those fixtures their own health probe. The targeted Ollama tests and version check under a non-UTF-8 locale passed locally. [0.4.0 workflow](https://github.com/daniloscimone/openpilot/actions/runs/46493604148)
+
+The managed Mac installation switched from 0.3.0 to 0.4.0 using the checked artifacts. The previous release directory remains available for rollback. Both system launchers reported 0.4.0 after activation.
+
+Before pushing 0.4.1, the Mac passed 104 Python tests, seven Bun tests, Ruff, TypeScript, Oxlint and `pip check`. The Python and Bun dependency audits reported no known vulnerabilities.
+
 ## 0.4.0 · Native launch, TUI and release preparation
 
 ### Action validation and local inference

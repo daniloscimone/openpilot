@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1 development preview
+
+- This preview includes the native browser and application launcher, sign-in handoff, OpenTUI history and shortcuts, and managed installer updates from 0.4.0.
+- Read the changelog and version files as UTF-8 so the version check runs under the Windows default encoding.
+- Make model setup fixtures report a healthy Ollama endpoint without relying on a server on the CI runner.
+
 ## 0.4.0 development preview
 
 ### Added

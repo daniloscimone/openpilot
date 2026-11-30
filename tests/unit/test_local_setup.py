@@ -9,6 +9,11 @@ from openpilot.providers import Provider
 from openpilot.service import Service
 
 
+@pytest.fixture
+def healthy_ollama(monkeypatch):
+    monkeypatch.setattr(ollama_runtime.OllamaRuntime, "probe", AsyncMock(return_value="0.40.19"))
+
+
 def test_ollama_rejects_archive_with_wrong_digest(tmp_path):
     archive = tmp_path / "ollama.tgz"
     archive.write_bytes(b"unverified archive contents")
@@ -29,7 +34,7 @@ async def test_local_setup_rejects_unapproved_download_and_nonlocal_endpoint(tmp
         await service.close()
 
 
-async def test_confirmed_model_download_activates_model(tmp_path, monkeypatch):
+async def test_confirmed_model_download_activates_model(tmp_path, monkeypatch, healthy_ollama):
     monkeypatch.setenv("OPENPILOT_HOME", str(tmp_path))
     monkeypatch.setattr(Provider, "models", AsyncMock(return_value=[]))
     inspect = AsyncMock(return_value={"remote": False, "reported_capabilities": ["completion"]})
@@ -53,7 +58,7 @@ async def test_confirmed_model_download_activates_model(tmp_path, monkeypatch):
         await service.close()
 
 
-async def test_local_setup_requires_installed_local_completion_model(tmp_path, monkeypatch):
+async def test_local_setup_requires_installed_local_completion_model(tmp_path, monkeypatch, healthy_ollama):
     monkeypatch.setenv("OPENPILOT_HOME", str(tmp_path))
     monkeypatch.setattr(Provider, "models", AsyncMock(return_value=["qwen2.5:0.5b", "embedding:latest"]))
     inspect = AsyncMock(return_value={"remote": True, "reported_capabilities": ["completion"]})

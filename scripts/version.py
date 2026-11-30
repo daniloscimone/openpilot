@@ -14,7 +14,7 @@ from openpilot.versioning import STAGES, Version  # noqa: E402
 
 
 def git(*args: str) -> str:
-    return subprocess.check_output(["git", *args], cwd=ROOT, text=True).strip()
+    return subprocess.check_output(["git", *args], cwd=ROOT, encoding="utf-8").strip()
 
 
 def files(version: Version) -> dict[Path, str]:
@@ -26,7 +26,7 @@ def files(version: Version) -> dict[Path, str]:
     ):
         path = ROOT / file
         content, count = re.subn(pattern, lambda m: re.sub(r'"[^"\n]+"(?=,?$)', f'"{value}"', m[0]),
-                                 path.read_text(), flags=re.M)
+                                 path.read_text(encoding="utf-8"), flags=re.M)
         if count != 1:
             raise ValueError(f"Expected one version declaration in {file}.")
         changes[path] = content
@@ -34,7 +34,8 @@ def files(version: Version) -> dict[Path, str]:
 
 
 def changelog(version: Version) -> str:
-    parts = re.split(r"^## (\S+)[^\n]*\n", (ROOT / "CHANGELOG.md").read_text(), flags=re.M)
+    content = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    parts = re.split(r"^## (\S+)[^\n]*\n", content, flags=re.M)
     entries = list(zip(parts[1::2], parts[2::2], strict=True))
     matches = [body.strip() for tag, body in entries if tag == str(version)]
     if len(matches) != 1 or not matches[0]:
@@ -73,7 +74,7 @@ def main() -> int:
     bump.add_argument("--remote", help="Check existing tags on this remote before changing the version.")
     args = parser.parse_args()
     path = ROOT / "VERSION"
-    version = Version.parse(path.read_text().strip())
+    version = Version.parse(path.read_text(encoding="utf-8").strip())
     if args.operation == "wheel":
         print(version.wheel_version())
         return 0
@@ -85,9 +86,9 @@ def main() -> int:
         ):
             raise ValueError(f"Tag {tag} already exists.")
         changes = files(updated)
-        path.write_text(f"{updated}\n")
+        path.write_text(f"{updated}\n", encoding="utf-8")
         for file, content in changes.items():
-            file.write_text(content)
+            file.write_text(content, encoding="utf-8")
         print(updated)
         return 0
     if args.operation == "notes":
@@ -96,8 +97,8 @@ def main() -> int:
     if args.operation in {"sync", "check"}:
         for file, content in files(version).items():
             if args.operation == "sync":
-                file.write_text(content)
-            elif file.read_text() != content:
+                file.write_text(content, encoding="utf-8")
+            elif file.read_text(encoding="utf-8") != content:
                 raise ValueError(f"Version differs in {file.relative_to(ROOT)}.")
         if args.operation == "check":
             changelog(version)
