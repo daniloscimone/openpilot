@@ -6,7 +6,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 from uuid import uuid4
 
-from .models import Action, Element, Kind, Result
+from .models import Action, AuthenticationRequired, Element, Kind, Result
 from .permissions import SENSITIVE_WORDS
 from .privacy import safe_text
 from .recovery import RecoveryError
@@ -89,6 +89,13 @@ SELECTOR = (
 SIGN_IN = re.compile(r"^(?:log\s*in|sign\s*in|accedi|accesso|anmelden)$", re.I)
 LOGIN_FIELDS = 'input[type=password], input[type=email], input[autocomplete=username]'
 LOGIN_TITLE = re.compile(r"\b(?:log\s*in|sign\s*in|accedi|accesso|anmelden)\b", re.I)
+AUTH_HOSTS = {"accounts.google.com", "login.microsoftonline.com", "login.live.com", "appleid.apple.com"}
+AUTH_PATH = re.compile(r"(?:^|/)(?:oauth2?|authorize|captcha|challenge|mfa|passkey)(?:/|$)", re.I)
+AUTH_CONTROLS = (
+    'input[type=password], input[autocomplete*=password], input[autocomplete~=one-time-code], '
+    'input[autocomplete~=webauthn], iframe[src*="/recaptcha/api2/anchor"], '
+    'iframe[src*="challenges.cloudflare.com"], iframe[src*="hcaptcha.com"]'
+)
 
 POINTER = """([x, y]) => {
     let marker = document.querySelector('[data-openpilot-pointer]');
@@ -384,7 +391,22 @@ class Browser:
             raise PermissionError("The site changed. Use /browser tabs and /browser use <id> to select it.")
         return page
 
+    async def require_manual_authentication(self) -> None:
+        if not self.connected or self.page is None or self.page.is_closed():
+            return
+        page = self.page
+        parts = urlsplit(page.url)
+        if parts.hostname in AUTH_HOSTS or AUTH_PATH.search(parts.path):
+            raise AuthenticationRequired()
+        for frame in (frame for frame in page.frames[:12] if self.in_scope(frame.url)):
+            if await frame.locator(AUTH_CONTROLS).filter(visible=True).count():
+                raise AuthenticationRequired()
+            if await frame.locator(LOGIN_FIELDS).filter(visible=True).count() and LOGIN_TITLE.search(await page.title()):
+                raise AuthenticationRequired()
+
     async def snapshot(self, *, focused: bool = False) -> dict:
+        if focused:
+            await self.require_manual_authentication()
         page = self.authorized_page()
         document = await page.evaluate("() => performance.timeOrigin")
         frames = [frame for frame in page.frames if self.in_scope(frame.url)]
@@ -427,6 +449,7 @@ class Browser:
         }
 
     async def screenshot(self) -> bytes:
+        await self.require_manual_authentication()
         page = self.authorized_page()
         masks = [frame.locator(
             "input[type=password], input[autocomplete*=password], "
@@ -475,12 +498,13 @@ class Browser:
             self.authorized_page()
             if response and not response.ok:
                 raise RecoveryError("navigation_failed", f"The page returned HTTP {response.status}.")
-        elif action.kind == Kind.BACK:
+        elif action.kind in {Kind.BACK, Kind.FORWARD, Kind.REFRESH}:
             previous = page.url
-            response = await page.go_back(wait_until="domcontentloaded")
+            navigate = {Kind.BACK: page.go_back, Kind.FORWARD: page.go_forward, Kind.REFRESH: page.reload}[action.kind]
+            response = await navigate(wait_until="domcontentloaded")
             self.authorized_page()
-            return Result(ok=bool(page.url != previous and (not response or response.ok)),
-                          detail="Browser history navigation.")
+            changed = action.kind == Kind.REFRESH or page.url != previous or response is not None
+            return Result(ok=bool(changed and (not response or response.ok)), detail="Browser navigation.")
         elif action.kind == Kind.SWITCH_TAB:
             tabs = [tab for tab in self.context.pages if self.in_scope(tab.url)]
             if target is None or target.tab is None or target.tab >= len(tabs):

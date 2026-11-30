@@ -8,7 +8,7 @@ from .models import Scope, State
 
 ACTIVE = {
     State.OBSERVING, State.PLANNING, State.EXECUTING, State.VERIFYING,
-    State.RECOVERING, State.REPLANNING, State.PAUSED, State.WAITING_CONFIRMATION,
+    State.RECOVERING, State.REPLANNING, State.PAUSED, State.WAITING_CONFIRMATION, State.WAITING_USER,
 }
 
 
@@ -34,6 +34,9 @@ class Sessions:
               seq INTEGER PRIMARY KEY, session TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
               path TEXT NOT NULL, before BLOB, after BLOB NOT NULL, undone INTEGER NOT NULL DEFAULT 0
             );
+            CREATE TABLE IF NOT EXISTS input_history (
+              seq INTEGER PRIMARY KEY, value TEXT NOT NULL UNIQUE
+            );
         """)
         columns = {row["name"] for row in self.db.execute("PRAGMA table_info(sessions)")}
         if "updated" not in columns:
@@ -45,6 +48,23 @@ class Sessions:
 
     def close(self) -> None:
         self.db.close()
+
+    def remember_input(self, value: str, limit: int) -> None:
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            self.db.execute("INSERT OR REPLACE INTO input_history(value) VALUES (?)", (value,))
+            self.db.execute("DELETE FROM input_history WHERE seq IN (SELECT seq FROM input_history "
+                            "ORDER BY seq DESC LIMIT -1 OFFSET ?)", (limit,))
+        except BaseException:
+            self.db.execute("ROLLBACK")
+            raise
+        self.db.execute("COMMIT")
+
+    def input_history(self, limit: int) -> list[str]:
+        return [row[0] for row in self.db.execute("SELECT value FROM input_history ORDER BY seq DESC LIMIT ?", (limit,))]
+
+    def clear_input_history(self) -> None:
+        self.db.execute("DELETE FROM input_history")
 
     def create(self, objective: str, scope: Scope, provider: str, model: str,
                *, parent: str | None = None, title: str | None = None) -> str:

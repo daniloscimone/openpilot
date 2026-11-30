@@ -15,6 +15,7 @@ const timeouts: Record<string, number> = {
   "local.install": 30 * 60_000, "local.pull": 30 * 60_000, "model.install": 30 * 60_000,
   "provider.test": 10 * 60_000, "provider.benchmark": 15 * 60_000,
   "objective.submit": 4 * 60_000, "model.benchmark": 12 * 60_000,
+  "system.update": 15 * 60_000,
 }
 
 export class Ipc {
@@ -25,8 +26,8 @@ export class Ipc {
     resolve: (value: unknown) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout>
   }>()
 
-  constructor(notify: Notification, python = process.env.OPENPILOT_PYTHON ?? "python3") {
-    this.process = Bun.spawn([python, "-m", "openpilot.ipc"], {
+  constructor(notify: Notification, command: string | string[] = process.env.OPENPILOT_PYTHON ?? "python3") {
+    this.process = Bun.spawn(typeof command === "string" ? [command, "-m", "openpilot.ipc"] : command, {
       stdin: "pipe", stdout: "pipe", stderr: "inherit",
     })
     void this.read(notify).catch(() => {

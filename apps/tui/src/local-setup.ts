@@ -13,11 +13,19 @@ export async function localSetup(ipc: Ipc, prompt: Prompt, message: (text: strin
   const choices: { label: string; run: () => Promise<void> }[] = []
   if (status.external) {
     choices.push({ label: t("Usa Ollama già in esecuzione", "Use running Ollama"), run: () => models(SYSTEM) })
+  } else if (status.binary) {
+    choices.push({
+      label: t("Avvia Ollama e usa i modelli di sistema", "Start Ollama and use system models"),
+      run: async () => {
+        await ipc.call("local.start", { endpoint: SYSTEM })
+        await models(SYSTEM)
+      },
+    })
   }
   if (status.managed || status.binary) {
     choices.push({
       label: status.managed ? t("Usa il server di openpilot.", "Use the openpilot. server")
-        : t("Avvia Ollama per questa sessione", "Start Ollama for this session"),
+        : t("Avvia Ollama con i modelli di openpilot.", "Start Ollama with openpilot. models"),
       run: async () => {
         if (!status.managed) await ipc.call("local.start")
         await models(MANAGED)

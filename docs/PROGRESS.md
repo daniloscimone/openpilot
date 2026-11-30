@@ -1,5 +1,29 @@
 # Progress
 
+## 0.4.0 · Native launch, TUI and release preparation
+
+### Action validation and local inference
+
+The regression reproduces `Invalid action (target, extra_forbidden)` when a planning reply enters the flat `ComputerAction` decoder. The runtime `Action` uses a nested `target`. The verifier receives that runtime action and returns `decision` and `issue`. The original 0.3.0 incident did not include a raw reply or recovery phase, so the exact provider response from that run remains unknown.
+
+The Chromium regression rejects two proposals with extra fields inside `target`, reports the required flat keys, and requests prompt-only JSON on the third attempt. A single `target.element` alias reaches the runtime action. Review approves that action, one click runs, and the page evidence confirms the goal. The browser handoff fixture pauses before capturing a password form or calling a model. It resumes the same goal after manual interaction with the loopback page.
+
+On macOS arm64, Ollama 0.40.19 recovered a stopped managed endpoint. Two concurrent recovery calls reused one started process. Qwen 2.5 0.5B produced an action and approved it in an independent review using 673 reported tokens. The run reused cached weights. A separate run reused the Ollama process already listening on the system endpoint.
+
+### Native macOS and OpenTUI
+
+Safari 27.2 and Google Chrome 158.0.8127.37 opened the requested loopback pages in the real installed apps. The server observed a request from each browser. The process inventory also confirmed TextEdit running and reported Safari as the system default. Firefox, Brave and Opera were absent on this Mac. The launcher reported Screen Recording and Accessibility unavailable, so real selected-window input, resize, native authentication and native drag remain unverified. Windows and Linux window adapters need live tests.
+
+The PNG and GIF in `docs/images` come from an OpenTUI PTY session with Chromium and Qwen 3.5 4B. The task opened a loopback page and reported its exact title. An earlier live summary attempt reached the retry limit without verified evidence. The fixture suite exercises form submission, drag and drop, manual handoff and recovery independently of model output.
+
+### Installation and distribution
+
+The native setup plan detected macOS arm64 and used the available Python, Bun and Ollama paths. A temporary managed installation moved from 0.3.0 to 0.4.0 with a built wheel and a local source archive. A broken launcher forced rollback. Both temporary launchers later returned `openpilot. 0.4.0`. Application-only uninstall preserved configuration and a personal-file sentinel. This run reused installed dependencies. Fresh installers and system-level package managers still need verification.
+
+The local checks passed 104 Python tests and seven Bun tests, plus Ruff, TypeScript, Oxlint and `pip check`. The Python and Bun registry audits reported no known vulnerabilities in the tested dependencies. Workflow YAML parsed and the release shell blocks passed `bash -n`.
+
+GitHub lists 0.3.0 as its latest published preview and has prior deployments in the `release` environment. The anonymous GHCR request for the previous `v0.3.0` manifest returned HTTP 404. The 0.4.0 release workflow still needs a GitHub run. The user's installed `pilot` and `openpilot` still report 0.3.0.
+
 ## 0.3.0 · Runtime and model compatibility
 
 ### Reproductions

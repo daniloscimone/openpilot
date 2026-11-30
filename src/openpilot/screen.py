@@ -105,15 +105,17 @@ class Screen(Desktop):
         self.display = target["display"]
         self.bounds = self.display_bounds(target)
         self.marker.hide()
+        front = NSWorkspace.sharedWorkspace().frontmostApplication()
+        self.focus = front.processIdentifier() if front else None
+        if front and front.bundleIdentifier() in BLOCKED_APPS:
+            raise PermissionError("Select a visible application outside system settings and terminals.")
+        window = next((item for item in windows() if item["pid"] == self.focus), None)
+        elements = self.accessibility(window) if window else ()
         capture = Quartz.CGDisplayCreateImage(self.display)
         if capture is None:
             raise RuntimeError("macOS could not capture the main screen.")
         bitmap = NSBitmapImageRep.alloc().initWithCGImage_(capture)
         image = bytes(bitmap.representationUsingType_properties_(NSBitmapImageFileTypePNG, {}))
-        front = NSWorkspace.sharedWorkspace().frontmostApplication()
-        self.focus = front.processIdentifier() if front else None
-        window = next((item for item in windows() if item["pid"] == self.focus), None)
-        elements = self.accessibility(window) if window and front.bundleIdentifier() not in BLOCKED_APPS else ()
         return {
             "window": None, "title": "", "application": safe_text(front.localizedName() or "") if front else "",
             "cursor": self.position, "image": image, "elements": elements,

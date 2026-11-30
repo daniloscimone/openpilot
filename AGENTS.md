@@ -15,3 +15,12 @@ Keep the terminal as the primary interface. Qt is optional and opens read-only p
 Before pushing project changes to GitHub, increment the project version in `pyproject.toml` and `src/openpilot/__init__.py`, update the changelog and verify the new version through the CLI.
 
 Use loopback fixtures to reproduce browser regressions. NetAcad checks are limited to public navigation and sign-in discovery. Separate model review, tool dispatch and evidence of an outcome. Keep uncertain effects in the session journal across cancellation and resume. Document which checks used real inference or real hardware.
+
+## Versioning and distribution
+
+- Before publishing software changes to `main`, inspect `git status`, the diff, the source version, official tags and GitHub Releases. Choose a SemVer increment from the actual change. Update `VERSION`, run `python scripts/version.py sync` and add a versioned changelog entry. Run `python scripts/version.py check`, tests, lint, type checks, dependency checks and a credential review. Prepare a descriptive commit. Obtain authorization for the push and for release publication. Respect branch protection and use normal non-force pushes.
+- `VERSION` is authoritative. The version manager synchronizes the Python source, package metadata and OpenTUI. CLI and TUI report the running version. Match the Git tag, GitHub Release, installation manifest, deployment, package and source commit. A retry of the same version requires identical artifacts. An artifact change requires a new version.
+- Reuse the repository’s CI jobs for tag releases. Keep fork jobs read-only. Serialize release runs and give build, package and publication jobs only the permissions they need. Check the wheel, source, checksums and runtime versions before publication. Keep the release in preview while its platform or stability checks remain open. Test downloaded assets and the matching headless package after publishing. Record the actual artifact distribution in the GitHub `release` environment.
+- Report the previous and new versions, commit SHA, branch, push and CI status, tests, package, release, deployment, verified artifacts, local installation, and open issues. Link the actual published resources. When a local update is authorized, verify `pilot --version`, `openpilot --version` and the relaunched TUI.
+
+[Versioning](docs/VERSIONING.md) · [Releasing](docs/RELEASING.md) · [CI and distribution](docs/CI_CD.md)

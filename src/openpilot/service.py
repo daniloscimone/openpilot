@@ -242,7 +242,7 @@ class Service:
         ), Terminal(self.emit))
 
     async def start(self, objective: str, *, planning: bool = False, previous: str | None = None,
-                    custom: str = "") -> dict:
+                    custom: str = "", permissions: Permissions | None = None) -> dict:
         self.idle()
         if self.pty.active:
             raise RuntimeError("Close the manual terminal before running the agent.")
@@ -271,7 +271,8 @@ class Service:
                                    "provider": config.provider, "vision": vision.model if vision else None,
                                    "verification": route.verification.model if route.verification else None,
                                    "resources": limits})
-        self.agent = Agent(planner, router, Permissions(self.scope, tuple(Rule(tool, decision) for tool, decision in self.rules.items())),
+        self.agent = Agent(planner, router, permissions or Permissions(
+            self.scope, tuple(Rule(tool, decision) for tool, decision in self.rules.items())),
                            self.db, self.settings, self.emit, ident)
         browser = router.context.browser
         agent = self.agent
@@ -320,8 +321,10 @@ class Service:
         self.plan = None
 
     async def ensure_model_server(self, config: ProviderConfig) -> None:
-        if config.provider == "ollama" and config.base_url == MANAGED_ENDPOINT:
-            await self.ollama.ensure()
+        if config.provider == "ollama" and config.local:
+            await self.ollama.recover(config.base_url, autostart=(
+                config.base_url == MANAGED_ENDPOINT or self.settings.ollama_autostart
+            ))
 
     async def local_config(self, endpoint: str, model: str = "") -> ProviderConfig:
         if endpoint not in (SYSTEM_ENDPOINT, MANAGED_ENDPOINT):
@@ -587,13 +590,13 @@ class Service:
                 return self.settings.model_dump(mode="json")
             case "settings.set":
                 visual = {"theme", "language", "animations", "reduced_motion", "startup_animation",
-                          "pilot_core", "motion_speed", "terminal_fps", "dashboard_animation"}
+                          "pilot_core", "motion_speed", "terminal_fps", "dashboard_animation", "native_pointer"}
                 if not set(params) <= visual:
                     self.idle()
                 if set(params) - {"theme", "language", "max_actions", "max_duration", "max_retries",
                                   "max_tokens", "activity_logging", "screen_context", "emergency_modifiers",
                                   "animations", "reduced_motion", "startup_animation", "pilot_core",
-                                  "motion_speed", "terminal_fps", "dashboard_animation"}:
+                                  "motion_speed", "terminal_fps", "dashboard_animation", "native_pointer"}:
                     raise ValueError("Use the provider settings for model configuration.")
                 updated = Settings.model_validate({**self.settings.model_dump(), **params})
                 save_settings(updated)
@@ -667,8 +670,11 @@ class Service:
                 return {"endpoint": MANAGED_ENDPOINT}
             case "local.start":
                 self.idle()
-                await self.ollama.ensure()
-                return {"endpoint": MANAGED_ENDPOINT}
+                endpoint = params.get("endpoint", MANAGED_ENDPOINT)
+                if endpoint not in {SYSTEM_ENDPOINT, MANAGED_ENDPOINT}:
+                    raise ValueError("Choose the system or managed Ollama runtime.")
+                await self.ollama.recover(endpoint, autostart=True)
+                return {"endpoint": endpoint}
             case "local.catalog":
                 return await library_tags(params["family"])
             case "local.models":

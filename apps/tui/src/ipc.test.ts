@@ -6,15 +6,14 @@ import { Ipc, type Notification } from "./ipc"
 
 async function withWorker(output: string, notify: Notification, run: (ipc: Ipc) => Promise<void>) {
   const directory = await mkdtemp(join(tmpdir(), "openpilot-ipc-"))
-  const script = join(directory, "worker")
-  await writeFile(script, `#!/bin/sh
-IFS= read -r request
-cat <<'OUTPUT'
-${output}
-OUTPUT
-cat >/dev/null
-`, { mode: 0o700 })
-  const ipc = new Ipc(notify, script)
+  const script = join(directory, "worker.ts")
+  await writeFile(script, `let sent = false
+for await (const chunk of Bun.stdin.stream()) {
+  if (!sent) console.log(${JSON.stringify(output)})
+  sent = true
+}
+`)
+  const ipc = new Ipc(notify, [process.execPath, script])
   try { await run(ipc) } finally {
     await ipc.close()
     await rm(directory, { recursive: true, force: true })

@@ -1,21 +1,23 @@
-# Browser and screen control
+# Computer use
 
-Send a task with **Enter** for automatic surface selection or **Ctrl+D** to select the main Mac screen. openpilot. runs supported actions as part of that request. Use **Ctrl+C** to stop. For screen tasks you can also use the default macOS stop shortcut, **Cmd+Option+Shift+Esc**.
+Send `Apri Safari e visita GitHub`, `Apri TextEdit` or a web address from the TUI. A direct app or URL launch works before model setup. Use `/apps` for installed application names and `/app inspect NAME` for the process and window information the platform exposes.
 
-## Browser
+On macOS, use `/windows` to list visible windows, `/windows use ID` to authorize one, and `/windows inspect ID` to see accessible controls. `/windows focus ID` raises the selected window. `/windows move ID X Y WIDTH HEIGHT` requests size and position changes. `/app quit NAME` asks you to confirm the reported PID before requesting a normal quit. Native input checks window ownership and focus before dispatch.
 
-An explicit address or a request to open an empty browser works before model setup. A model can resolve site names and requests with several steps. Include the task in the same sentence, for example “Open the browser at http://127.0.0.1:8000 and complete the quiz.” A task without a site uses the current page in openpilot.’s browser. Include the site if the browser is empty.
+The `computer` extra supplies the macOS bindings. Screen Recording and Accessibility are granted in macOS System Settings. **Ctrl+D** selects the main display. The capture buffers stay in memory. **Ctrl+C** or **Cmd+Option+Shift+Esc** stops an active macOS task. The screen adapter uses Quartz and Accessibility. ScreenCaptureKit and native Windows and Linux input are pending.
 
-The Playwright mouse draws a ring as it acts on controls. Use the Chromium window opened by openpilot. Its local profile saves normal website sign-ins. Complete sign-ins and security challenges yourself, then send the task on the intended page. A task stays on its initial site. Sensitive browser controls outside loopback can require confirmation in OpenTUI. A verified public login flow can open the sign-in page for you. Complete authentication and other external navigation by hand.
+## Authentication
 
-The model starts with text and controls from the visible page. When it needs an image and supports vision, it can request a screenshot for the next action. A named site in the task can reuse its current openpilot. tab.
+Testing Chromium checks for visible password fields, one-time codes, passkey controls and common sign-in or challenge pages before sending observations to a model. When the task pauses, complete authentication in the browser and use `/resume` on the original site. During the pause, the worker waits without taking screenshots or sending page observations. Use `/handoff` to pause manually when you see an authentication prompt the worker has missed.
 
-## Screen on macOS
+Native macOS capture pauses when its Accessibility inspection finds a secure field. Browser sign-in detection depends on the surfaces and controls an app exposes. Keep account login and credential entry under your control. [Browser backends](BROWSERS.md)
 
-The `computer` extra provides the macOS bindings. The launcher needs Screen Recording and Accessibility in System Settings. openpilot. captures the main display in memory and sends virtual mouse events to the app under the pointer. For typing, it uses the focused app. Put the target app where it is visible. The worker uses OCR and Accessibility, with a vision model available for visual interactions.
+## Permissions and models
 
-## Model and data
+`/permissions readonly`, `ask` and `auto` apply to the current session. `/permissions full` requires typing `FULL ACCESS`. The launcher keeps its OS user privileges. Sensitive browser controls and native window mutations can require confirmation. Approvals expire if the target or relevant context changes.
 
-**Ctrl+O** opens model setup. Local Ollama models keep task observations on the computer. Selecting a remote API authorizes sending observations from the surface you use to that endpoint. Change the model from the same picker. API keys are saved in the OS keyring.
+Use `/terminal` for a manual POSIX shell in a directory you explicitly select. Its output stays outside model context. Select a local model with **Ctrl+O** and `/router local-only` to keep inference on the computer. Selecting a remote model authorizes observations for that provider, endpoint and model. API keys stay in the OS keyring. [Commands](COMMANDS.md) · [Test results](PROGRESS.md)
 
-See [Commands](COMMANDS.md) for the CLI and [Progress](PROGRESS.md) for verified browser, model and hardware coverage.
+## Action format
+
+The computer planner emits per-tool JSON with flat fields such as `element`, `point`, `url` or `drop_element`. At that boundary, a single non-conflicting `target.element`, `target.point` or `target.url` maps to the corresponding flat field. `destination.element` and `destination.point` map to `drop_element` and `drop_point` for drag. Unknown fields, conflicting target forms and unobserved element references fail validation. Review receives the validated runtime `Action` and returns a decision and issue. The executor checks scope, authorization and fresh context before dispatch.

@@ -40,10 +40,15 @@ class State(StrEnum):
     REPLANNING = "REPLANNING"
     BLOCKED = "BLOCKED"
     PAUSED = "PAUSED"
+    WAITING_USER = "WAITING_USER"
     WAITING_CONFIRMATION = "WAITING_CONFIRMATION"
     COMPLETED = "COMPLETED"
     FAILED = "FAILED"
     STOPPED = "STOPPED"
+
+
+class AuthenticationRequired(PermissionError):
+    pass
 
 
 class Kind(StrEnum):
@@ -63,6 +68,8 @@ class Kind(StrEnum):
     UNCHECK = "uncheck_checkbox"
     NAVIGATE = "navigate"
     BACK = "go_back"
+    FORWARD = "go_forward"
+    REFRESH = "refresh"
     SWITCH_TAB = "switch_tab"
     WAIT = "wait"
     VERIFY = "verify"

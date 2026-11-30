@@ -55,6 +55,18 @@ def test_opentui_model_picker_and_ipc(tmp_path, entrypoint):
         time.sleep(0.1)
         assert b"FULL ACCESS" not in raw
         assert b"Pilot Core" not in raw
+        if entrypoint == "tui":
+            os.write(master, b"Verifica la cronologia\r")
+            read_until(b"Select a model to interpret")
+            raw.clear()
+            os.write(master, b"bozza")
+            read_until(b"bozza")
+            raw.clear()
+            os.write(master, b"\x1b[A")
+            read_until(b"Verifica la cronologia")
+            raw.clear()
+            os.write(master, b"\x1b[B")
+            read_until(b"bozza")
         os.write(master, b"\x03")
         assert process.poll() is None
         os.write(master, b"\x11")

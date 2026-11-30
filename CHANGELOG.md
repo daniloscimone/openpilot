@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.4.0 development preview
+
+### Added
+
+- Launch installed browsers and applications by name. Save a browser preference, inspect native application metadata and select an existing macOS window. Keep Playwright Chromium available as a separate testing browser.
+- Pause testing-browser tasks at recognized sign-in prompts and resume the original objective after manual authentication. Display real model and task states in Pilot Core.
+- Recall sent requests with the arrow keys, restore the current draft and opt in to persistent input history. Add configurable shortcuts, session export, a manual POSIX shell and scoped workspace and SQLite tasks.
+- Check official releases by channel and activate a checksummed release in an existing managed POSIX installation. Preview owned files before uninstalling and select the categories to clean.
+
+### Fixed
+
+- Accept documented aliases for `target` and drag destinations. Keep strict validation for ambiguous or unknown fields. Tell the planner which fields are required and change the Ollama output strategy after repeated failures.
+- Diagnose an unavailable Ollama endpoint and start an authorized local runtime without duplicating an existing server on the same port.
+
+### Distribution
+
+- Synchronize versions from `VERSION`. Run the source checks before building tagged assets, verify the headless package after pulling it, and compare release downloads before publishing. Release artifacts share a recorded commit and checksums.
+- Safari, Chrome and TextEdit launch were verified on macOS. Native interaction still needs a permissioned macOS session and Windows and Linux hardware checks. Standalone installers are pending. See `docs/PROGRESS.md` for checks and limitations.
+
 ## 0.3.0 development preview
 
 - Select the browser or screen automatically and initialize it before planning. Open bare domains and reuse the current page. Verify public sign-in destinations and hand authentication back to the user.

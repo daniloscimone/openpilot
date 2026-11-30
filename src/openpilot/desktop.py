@@ -1,11 +1,10 @@
 import asyncio
 import os
 import platform
-import tempfile
-from pathlib import Path
-from shutil import which
+from collections.abc import Callable
 
-from .models import Action, Element, Kind, Result
+from .models import Action, AuthenticationRequired, Element, Kind, Result
+from .permissions import SENSITIVE_WORDS
 from .privacy import safe_text
 
 
@@ -90,7 +89,8 @@ def ocr(image: bytes) -> str:
 
 
 class Desktop:
-    def __init__(self, window: int | None, monitor: int | None, *, full_access: bool = False):
+    def __init__(self, window: int | None, monitor: int | None, *, full_access: bool = False,
+                 pointer: Callable[[float, float], None] | None = None, speed: float = 1):
         self.window = window
         self.monitor = monitor
         self.can_control = window is not None or (full_access and monitor is not None)
@@ -98,6 +98,8 @@ class Desktop:
         self.display: int | None = None
         self.bounds: dict | None = None
         self.ax_elements: dict = {}
+        self.pointer = pointer
+        self.speed = speed
 
     def target(self) -> dict:
         item = next((item for item in windows() if item["id"] == self.window), None)
@@ -152,37 +154,30 @@ class Desktop:
         return target
 
     async def snapshot(self) -> dict:
+        import Quartz as q
+        from AppKit import NSBitmapImageFileTypePNG, NSBitmapImageRep
+
         if not mac_permissions()["screen"]:
             raise PermissionError("Grant Screen Recording permission to the launcher in macOS Settings.")
-        if not which("screencapture"):
-            raise RuntimeError("macOS screencapture is unavailable.")
-        options = ["-x", "-t", "png"]
         item = {}
+        accessibility = ()
         if self.window is not None:
             item = self.target()
+            self.active()
             self.bounds = item["bounds"]
-            options.extend(["-o", "-l", str(self.window)])
+            if mac_permissions()["accessibility"]:
+                accessibility = self.accessibility(item)
+            capture = q.CGWindowListCreateImage(q.CGRectNull, q.kCGWindowListOptionIncludingWindow,
+                                               self.window, q.kCGWindowImageBoundsIgnoreFraming)
         else:
             target = self.display_target()
             self.display = target["display"]
             self.bounds = self.display_bounds(target)
-            options.extend(["-D", str(self.monitor + 1)])
-        accessibility = self.accessibility(item) if item and mac_permissions()["accessibility"] else ()
-        with tempfile.TemporaryDirectory(prefix="openpilot-capture-") as directory:
-            file = Path(directory) / "capture.png"
-            process = await asyncio.create_subprocess_exec(
-                "/usr/sbin/screencapture", *options, str(file),
-                stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
-            )
-            try:
-                async with asyncio.timeout(5):
-                    if await process.wait() or not file.is_file():
-                        raise RuntimeError("macOS could not capture the selected source.")
-            finally:
-                if process.returncode is None:
-                    process.kill()
-                    await process.wait()
-            image = file.read_bytes()
+            capture = q.CGDisplayCreateImage(self.display)
+        if capture is None:
+            raise RuntimeError("macOS could not capture the selected source in memory.")
+        bitmap = NSBitmapImageRep.alloc().initWithCGImage_(capture)
+        image = bytes(bitmap.representationUsingType_properties_(NSBitmapImageFileTypePNG, {}))
         return {
             "window": self.window, "title": item.get("title", ""), "application": item.get("app", ""),
             "cursor": cursor(), "image": image, "text": await asyncio.to_thread(ocr, image),
@@ -223,7 +218,7 @@ class Desktop:
             role = self.ax_value(node, "AXRole")
             subrole = self.ax_value(node, "AXSubrole")
             if role == "AXSecureTextField" or subrole == "AXSecureTextField":
-                raise PermissionError("A secure text field is visible in the selected window.")
+                raise AuthenticationRequired("A secure text field is visible in the selected window.")
             if role in mapping:
                 name = self.ax_value(node, "AXTitle") or self.ax_value(node, "AXDescription")
                 # Read static text only. Editable fields may hold private data.
@@ -232,7 +227,8 @@ class Desktop:
                 if isinstance(name, str) and name.strip():
                     ref = f"e{len(found)}"
                     self.ax_elements[ref] = node
-                    found.append(Element(ref=ref, role=mapping[role], name=safe_text(name, 240), risk=True))
+                    sensitive = any(word in name.casefold() for word in SENSITIVE_WORDS)
+                    found.append(Element(ref=ref, role=mapping[role], name=safe_text(name, 240), risk=sensitive))
             children = self.ax_value(node, "AXChildren") or ()
             pending.extend(reversed(children[:40]))
         return tuple(found)
@@ -250,9 +246,15 @@ class Desktop:
         import pyautogui
 
         self.active()
-        if action.kind == Kind.CLICK and action.target and action.target.element:
-            import ApplicationServices as ax
+        import ApplicationServices as ax
 
+        if self.window is not None:
+            app = ax.AXUIElementCreateApplication(self.identity[0])
+            focused = self.ax_value(app, "AXFocusedUIElement")
+            if focused and "AXSecureTextField" in {self.ax_value(focused, "AXRole"),
+                                                   self.ax_value(focused, "AXSubrole")}:
+                raise AuthenticationRequired("Complete the secure field manually.")
+        if action.kind == Kind.CLICK and action.target and action.target.element:
             node = self.ax_elements.get(action.target.element)
             if node is None or self.ax_value(node, "AXRole") not in {
                 "AXButton", "AXCheckBox", "AXRadioButton", "AXMenuItem",
@@ -264,9 +266,12 @@ class Desktop:
         point = self.point(action.target.point) if action.target and action.target.point else None
         if point is not None:
             self.active(point)
+            if self.pointer and action.kind in {Kind.MOVE_MOUSE, Kind.CLICK, Kind.DOUBLE_CLICK, Kind.RIGHT_CLICK}:
+                await self.move(pyautogui, point)
         match action.kind:
             case Kind.MOVE_MOUSE:
-                pyautogui.moveTo(*self._require_point(point), _pause=False)
+                if not self.pointer:
+                    pyautogui.moveTo(*self._require_point(point), _pause=False)
             case Kind.CLICK | Kind.DOUBLE_CLICK | Kind.RIGHT_CLICK:
                 count = 2 if action.kind == Kind.DOUBLE_CLICK else 1
                 button = "right" if action.kind == Kind.RIGHT_CLICK else "left"
@@ -276,9 +281,7 @@ class Desktop:
                     raise ValueError("Select a drop point inside the authorized window.")
                 await self._drag(pyautogui, self._require_point(point), self.point(action.destination.point))
             case Kind.SCROLL:
-                self.active(cursor())
-                pyautogui.scroll(action.delta[1], _pause=False)
-                pyautogui.hscroll(action.delta[0], _pause=False)
+                await self.scroll(point, action.delta)
             case Kind.TYPE_TEXT:
                 if len(action.text or "") > 4000:
                     raise ValueError("Desktop text exceeds the action limit.")
@@ -297,6 +300,48 @@ class Desktop:
             raise ValueError("This action requires a normalized point.")
         return point
 
+    def pointer_at(self, point: tuple[int, int]) -> None:
+        if self.pointer and self.bounds:
+            x, y = point
+            self.pointer((x - self.bounds["X"]) / max(1, self.bounds["Width"] - 1),
+                         (y - self.bounds["Y"]) / max(1, self.bounds["Height"] - 1))
+
+    async def move(self, gui, target: tuple[int, int]) -> None:
+        start = cursor()
+        bounds = self.active(target)["bounds"]
+        steps = 8 if (bounds["X"] <= start[0] < bounds["X"] + bounds["Width"]
+                      and bounds["Y"] <= start[1] < bounds["Y"] + bounds["Height"]) else 1
+        for step in range(1, steps + 1):
+            fraction = step / steps
+            fraction = fraction * fraction * (3 - 2 * fraction)
+            point = tuple(round(a + (b - a) * fraction) for a, b in zip(start, target, strict=True))
+            self.active(point)
+            gui.moveTo(*point, _pause=False)
+            self.pointer_at(point)
+            if step < steps:
+                await asyncio.sleep(0.018 / self.speed)
+
+    async def scroll(self, point: tuple[int, int] | None, delta: tuple[int, int]) -> None:
+        import Quartz as q
+
+        if point is None:
+            bounds = self.active()["bounds"]
+            point = (int(bounds["X"] + bounds["Width"] / 2), int(bounds["Y"] + bounds["Height"] / 2))
+        self.active(point)
+        steps = 4 if self.pointer and max(map(abs, delta)) >= 40 else 1
+        for step in range(1, steps + 1):
+            self.active(point)
+            x, y = (round(value * step / steps) - round(value * (step - 1) / steps) for value in delta)
+            event = q.CGEventCreateScrollWheelEvent(None, q.kCGScrollEventUnitPixel, 2, -y, -x)
+            q.CGEventSetLocation(event, point)
+            if self.identity:
+                q.CGEventPostToPid(self.identity[0], event)
+            else:
+                q.CGEventPost(q.kCGHIDEventTap, event)
+            self.pointer_at(point)
+            if step < steps:
+                await asyncio.sleep(0.024 / self.speed)
+
     async def _drag(self, gui, source, destination):
         self.active(source)
         self.active(destination)
@@ -308,6 +353,7 @@ class Desktop:
                 point = tuple(round(a + (b - a) * step / 12) for a, b in zip(source, destination))
                 self.active(point)
                 gui._pyautogui_osx._dragTo(*point, "left")
+                self.pointer_at(point)
         finally:
             # Release even if PyAutoGUI's corner failsafe interrupts the drag.
             gui._pyautogui_osx._mouseUp(*cursor(), "left")

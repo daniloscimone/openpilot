@@ -1,5 +1,7 @@
 # Contributing
 
-Read [AGENTS.md](AGENTS.md) and [Writing Style](docs/WRITING_STYLE.md). Set up the project with [the installation guide](docs/INSTALL.md), then run Ruff, pytest and the OpenTUI type check and tests before opening a pull request.
+Read [AGENTS.md](AGENTS.md) and [Writing Style](docs/WRITING_STYLE.md). Use the [developer installation profile](docs/INSTALLATION.md). Run pytest, Ruff, Bun tests, TypeScript and Oxlint before opening a pull request.
 
-Use an isolated directory for tests and the local demo for browser automation. Keep hardware-driven desktop tests separate. Describe which tests used real hardware or providers and which used fixtures. Keep model credentials, session data and private captures out of commits.
+Use temporary workspaces and loopback pages in tests. Record which checks used a real browser, model or OS adapter in [Progress](docs/PROGRESS.md). Keep provider keys, session data and private captures out of commits.
+
+For software changes targeting main, check the current source, tags and published versions, update `VERSION` and `CHANGELOG.md`, then run `python scripts/version.py check`. The [release procedure](docs/RELEASING.md) covers verification, authorization and distribution.

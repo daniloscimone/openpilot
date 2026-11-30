@@ -65,7 +65,15 @@ class Settings(Model):
     reasoning: ProviderConfig = Field(default_factory=ProviderConfig)
     computer_api: str | None = None
     computer_surface: Literal["auto", "browser", "screen"] = "auto"
+    browser_preference: str = Field(default="auto", min_length=1, max_length=160, pattern=r"^[\w.-]+$")
     web_search: bool = False
+    ollama_autostart: bool = False
+    update_channel: Literal["stable", "beta", "nightly"] = "stable"
+    update_checks: bool = False
+    automatic_updates: bool = False
+    offline: bool = False
+    persistent_history: bool = False
+    history_limit: int = Field(default=100, ge=1, le=1000)
     bookmarks: dict[str, str] = Field(default_factory=dict, max_length=100)
     vision: ProviderConfig | None = None
     provider_profiles: dict[str, ProviderConfig] = Field(default_factory=dict, max_length=16)
@@ -79,6 +87,7 @@ class Settings(Model):
     startup_animation: bool = True
     pilot_core: bool = True
     motion_speed: float = Field(default=1, ge=0.25, le=2)
+    native_pointer: bool = False
     terminal_fps: int = Field(default=20, ge=1, le=30)
     dashboard_animation: bool = True
     max_actions: int = Field(default=100, ge=1, le=300)

@@ -1,5 +1,6 @@
 import asyncio
 import hashlib
+import json
 import os
 import platform
 import shutil
@@ -39,7 +40,8 @@ class OllamaRuntime:
         self.root = root
         self.installation = root / "runtimes" / "ollama" / VERSION
         self.emit = emit
-        self.process: asyncio.subprocess.Process | None = None
+        self.processes: dict[str, asyncio.subprocess.Process] = {}
+        self.start_lock = asyncio.Lock()
 
     def executable(self) -> Path | None:
         candidates = [self.installation / "ollama"]
@@ -106,6 +108,9 @@ class OllamaRuntime:
             payload = staging / "runtime"
             payload.mkdir()
             await asyncio.to_thread(unpack, archive, payload)
+            (payload / "openpilot-runtime.json").write_text(json.dumps({
+                "version": VERSION, "archive_sha256": ARCHIVE_SHA256, "owner": "openpilot",
+            }) + "\n")
             try:
                 payload.rename(self.installation)
             except OSError:
@@ -114,34 +119,70 @@ class OllamaRuntime:
         await self.ensure()
 
     async def ensure(self) -> None:
-        if await self.probe(MANAGED_ENDPOINT):
-            return
-        binary = self.executable()
-        if binary is None:
-            raise RuntimeError("Install Ollama through the local setup first.")
-        models = self.root / "ollama-models"
-        models.mkdir(parents=True, exist_ok=True)
+        await self.recover(MANAGED_ENDPOINT, autostart=True)
+
+    async def recover(self, endpoint: str, *, autostart: bool) -> None:
+        async with self.start_lock:
+            if await self.probe(endpoint):
+                return
+            if endpoint not in {MANAGED_ENDPOINT, SYSTEM_ENDPOINT}:
+                raise RuntimeError(f"Ollama did not respond at {endpoint}. Check the configured server.")
+            binary = self.executable()
+            if not binary:
+                raise RuntimeError(f"Ollama did not respond at {endpoint} and no executable was found. "
+                                   "Use the local model setup to select a runtime.")
+            if not autostart:
+                raise RuntimeError(f"Ollama is installed but did not respond at {endpoint}. "
+                                   "Start it from the local model menu or run `ollama serve`.")
+            await self.start(endpoint, binary)
+
+    async def start(self, endpoint: str, binary: Path) -> None:
+        host = endpoint.removeprefix("http://")
+        _, port = host.split(":")
+        try:
+            async with asyncio.timeout(1):
+                _, writer = await asyncio.open_connection("127.0.0.1", int(port))
+        except ConnectionRefusedError:
+            pass
+        else:
+            writer.close()
+            await writer.wait_closed()
+            raise RuntimeError(f"Port {port} is in use, but its server did not answer as Ollama.")
         env = {key: value for key, value in os.environ.items() if not key.startswith("OLLAMA_")}
-        env.update(OLLAMA_HOST="127.0.0.1:11435", OLLAMA_MODELS=str(models), OLLAMA_NO_CLOUD="1")
-        self.process = await asyncio.create_subprocess_exec(
+        env.update(OLLAMA_HOST=host, OLLAMA_NO_CLOUD="1")
+        if endpoint == MANAGED_ENDPOINT:
+            models = self.root / "ollama-models"
+            models.mkdir(parents=True, exist_ok=True)
+            env["OLLAMA_MODELS"] = str(models)
+        elif "OLLAMA_MODELS" in os.environ:
+            env["OLLAMA_MODELS"] = os.environ["OLLAMA_MODELS"]
+        self.emit("local.progress", {"phase": "starting", "endpoint": endpoint})
+        process = await asyncio.create_subprocess_exec(
             str(binary), "serve", env=env, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
         )
+        self.processes[endpoint] = process
         try:
             async with asyncio.timeout(20):
-                while self.process.returncode is None:
-                    if await self.probe(MANAGED_ENDPOINT):
+                while process.returncode is None:
+                    if await self.probe(endpoint):
+                        self.emit("local.progress", {"phase": "ready", "endpoint": endpoint})
                         return
                     await asyncio.sleep(0.2)
-            raise RuntimeError("Ollama exited before the local server was ready.")
+            raise RuntimeError(f"Ollama exited with status {process.returncode} before it was ready at {endpoint}.")
         except TimeoutError:
-            await self.close()
-            raise RuntimeError("Ollama did not start on the local setup port.") from None
+            await self.stop(endpoint)
+            raise RuntimeError(f"Ollama did not start at {endpoint} within 20 seconds.") from None
         except BaseException:
-            await self.close()
+            await self.stop(endpoint)
             raise
 
     async def close(self) -> None:
-        process, self.process = self.process, None
+        async with self.start_lock:
+            for endpoint in tuple(self.processes):
+                await self.stop(endpoint)
+
+    async def stop(self, endpoint: str) -> None:
+        process = self.processes.pop(endpoint, None)
         if process and process.returncode is None:
             try:
                 process.terminate()

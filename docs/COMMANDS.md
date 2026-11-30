@@ -1,33 +1,37 @@
 # Commands
 
-| Command | Action |
+| CLI | Action |
 | --- | --- |
-| `pilot`, `openpilot` | Launch the same OpenTUI installation. |
-| `openpilot run "Open example.org"` | Send a task from the CLI. Add `--surface browser\|screen\|auto` to set the surface. |
-| `openpilot doctor`, `openpilot hardware` | Inspect the installed runtime and hardware. |
-| `openpilot models list` | List local Ollama models. |
-| `openpilot models recommend --workload vision` | Rank installed models for the specified workload. |
-| `openpilot models test TAG --vision` | Probe a model with synthetic text and an image. |
-| `openpilot update` | Check for a published version. |
-
-Press **Ctrl+P** for commands, **Ctrl+O** for models, **Ctrl+D** to send a screen task, **Ctrl+C** to stop, and **Ctrl+Q** to exit.
+| `pilot`, `openpilot` | Start OpenTUI. Both launchers use the same runtime. |
+| `pilot version`, `pilot --version` | Print the running version. |
+| `pilot run "Open Safari"` | Send a natural-language request. `--surface` overrides Auto. |
+| `pilot run --workspace PATH "Inspect the tests"` | Authorize a project directory for that task. |
+| `pilot setup`, `pilot repair`, `pilot uninstall` | Show the plan. Use `--apply` to request confirmation. |
+| `pilot update --check`, `pilot update --beta` | Check official releases or select the preview channel. |
+| `pilot doctor`, `pilot hardware` | Inspect the install and hardware. |
+| `pilot models list`, `pilot models test TAG --vision` | List models or test a tag using synthetic input. |
 
 | OpenTUI | Action |
 | --- | --- |
-| `/auto`, `/browser`, `/screen` | Set the surface. Add a request to run it there once. |
-| `/context`, `/status`, `/doctor` | Inspect the surface, task state or runtime. |
-| `/trace [SESSION]` | Show the local operational trace. Also `/activity`, `/timeline`, `/progress`, `/logs`, `/debug`, `/recap`, `/review`. |
-| `/recheck` | Check whether the last verified evidence remains on the current document. |
-| `/verify auto\|fast\|balanced\|thorough` | Select review depth. Without an argument, show the active profile. |
-| `/verbose off\|normal\|detailed` | Set the amount of operational detail shown in chat. |
-| `/sessions`, `/resume [SESSION]`, `/retry [SESSION]` | List or resume incomplete browser work after reopening its site. |
-| `/stop`, `/exit` | Cancel live work or exit. |
-| `/model`, `/models`, `/local` | Choose a model, inspect the inventory, or configure Ollama. |
-| `/model test [TAG] [--vision]`, `/model compatibility TAG` | Run compatibility probes. |
-| `/model recommend [WORKLOAD] [FAMILY]`, `/model compare TAG TAG` | Recommend or compare models. |
-| `/model vision TAG`, `/model verifier TAG` | Use an installed local model for vision or review. |
-| `/model install TAG`, `/model update TAG`, `/model remove TAG` | Manage weights after explicit confirmation. |
-| `/router`, `/fallback`, `/profile`, `/hardware` | Inspect or set routing and resource policy. |
-| `/web on` | Allow a public search for unresolved site names. |
+| `/browser list`, `/browser safari`, `/browser auto`, `/browser testing` | List browsers or choose a saved preference or testing backend. |
+| `/app open NAME`, `/app switch NAME`, `/app inspect NAME`, `/app quit NAME`, `/apps` | Manage an installed application. |
+| `/windows`, `/windows use ID`, `/windows inspect ID`, `/windows focus ID`, `/windows move ID X Y WIDTH HEIGHT` | List, authorize, inspect or arrange native windows where supported. |
+| `/tabs`, `/tabs use ID` | List and select tabs in testing Chromium. |
+| `/control auto\|browser\|screen`, `/screen [TASK]`, `/auto [TASK]` | Choose where to send a request. |
+| `/pointer on\|off`, `/speed 0.25–2` | Set smooth pointer tracking in a selected macOS window and motion speed. |
+| `/permissions readonly\|ask\|auto\|full` | Set the session's permissions. Full Access requires confirmation. |
+| `/pause`, `/handoff`, `/resume [ID]`, `/stop` | Pause, take over a browser task, resume or stop. |
+| `/workspace PATH`, `/engineer TASK` | Authorize a workspace and send a scoped task. |
+| `/database playground`, `/database connect PATH`, `/database schema` | Open demo data or inspect an authorized SQLite file. |
+| `/terminal [PATH]` | Open a manual POSIX shell in a confirmed directory. |
+| `/context`, `/status`, `/doctor`, `/trace`, `/recheck` | Inspect context, status, runtime, events or current evidence. |
+| `/verify auto\|fast\|balanced\|thorough`, `/verbose off\|normal\|detailed` | Adjust review depth and activity detail. |
+| `/model auto`, `/model`, `/models`, `/local`, `/agents` | Choose model routing, open model setup or inspect model roles. |
+| `/skills`, `/mcp` | List installed skills or configured MCP servers. |
+| `/sessions`, `/new`, `/fork [ID]`, `/delete ID`, `/export` | Manage session records. |
+| `/history`, `/history on`, `/history session`, `/find` | Recall sent requests or search the conversation. |
+| `/install`, `/setup`, `/repair`, `/uninstall` | Review the install or removal plan for a profile. |
+| `/update`, `/release`, `/changelog`, `/version` | Check official releases or show the running version. |
+| `/animations off\|minimal\|balanced\|cinematic`, `/motion reduce`, `/theme`, `/shortcuts` | Set motion, style or inspect keybindings. |
 
-Fast retains scope, target and outcome checks. Balanced adds semantic review before material actions. Thorough reviews more actions. Auto reviews material actions plus mutations after a recovery.
+Use `/help` or **Ctrl+P** to browse the command registry. [Keyboard shortcuts](KEYBINDINGS.md)

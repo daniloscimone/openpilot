@@ -39,7 +39,7 @@ async def test_single_request_opens_answers_and_submits_with_a_virtual_pointer(t
     events = []
     service = ComputerService(lambda *event: events.append(event), settings=Settings(reasoning=ProviderConfig(
         provider="compatible", endpoint="http://127.0.0.1:12345/v1", model="fixture", vision_verified=True,
-    )))
+    ), browser_preference="testing"))
 
     async def respond(self, system, user, image=None, **kwargs):
         if system.startswith("Classify the trusted computer request."):

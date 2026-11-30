@@ -2,77 +2,83 @@ name: Distribute a tagged version
 
 on:
   push:
-    tags: ["v*"]
+    tags: ['v*']
+  workflow_dispatch:
 
 permissions:
   contents: read
+  pull-requests: read
+
+concurrency:
+  group: openpilot-release
+  cancel-in-progress: false
 
 jobs:
-  wheel:
+  verify:
+    if: github.repository == 'daniloscimone/openpilot' && github.ref_type == 'tag'
+    uses: ./.github/workflows/verify.yml
+
+  build:
+    needs: verify
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
-      - name: Build and verify the tagged wheel
+          python-version: '3.12'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+      - name: Build and verify release artifacts
         env:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          python -m pip wheel --no-deps . -w dist
+          set -eu
+          git merge-base --is-ancestor HEAD origin/main
+          version=$(python scripts/version.py check --tag "$RELEASE_TAG")
+          export OPENPILOT_SOURCE_COMMIT=$(git rev-parse HEAD)
+          export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+          python -m pip install build==1.3.0 setuptools==84.2.1
+          python -m build --no-isolation
+          git archive --format=tar HEAD | gzip -n > "dist/openpilot-source-${version}.tar.gz"
+          python - "$version" <<'PY'
+          import json, os, pathlib, sys
+          metadata = {
+              'version': sys.argv[1], 'commit': os.environ['OPENPILOT_SOURCE_COMMIT'],
+              'distribution': 'managed-posix', 'python': '3.12', 'bun': '1.4.5',
+          }
+          pathlib.Path('dist/release.json').write_text(json.dumps(metadata, sort_keys=True) + '\n')
+          PY
           python -m pip install dist/*.whl
           python -m pip check
-          test "$(pilot --version)" = "openpilot. ${RELEASE_TAG#v}"
-          test "$(openpilot --version)" = "openpilot. ${RELEASE_TAG#v}"
-          test "$(python -c 'import json; print(json.load(open("apps/tui/package.json"))["version"])')" = "${RELEASE_TAG#v}"
-          test "$(python -c 'from importlib.metadata import version; print(version("openpilot"))')" = "${RELEASE_TAG#v}"
-          (cd dist && sha256sum *.whl > SHA256SUMS)
+          test "$(pilot --version)" = "openpilot. $version"
+          test "$(openpilot --version)" = "openpilot. $version"
+          test "$(pilot version)" = "openpilot. $version"
+          test "$(python -c 'from importlib.metadata import version; print(version("openpilot"))')" = "$(python scripts/version.py wheel)"
+          test "$(bun -e 'import p from "./apps/tui/package.json"; console.log(p.version)')" = "$version"
+          python scripts/python_sbom.py > dist/python-sbom.cdx.json
+          (cd dist && sha256sum *.whl *.tar.gz release.json python-sbom.cdx.json > SHA256SUMS)
+      - name: Attest artifact provenance
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            dist/*.whl
+            dist/*.tar.gz
+            dist/python-sbom.cdx.json
       - uses: actions/upload-artifact@v4
         with:
-          name: release-wheel
+          name: release-distribution
           path: dist/
           if-no-files-found: error
 
-  release:
-    needs: wheel
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    environment:
-      name: release
-      url: https://github.com/${{ github.repository }}/releases/tag/${{ github.ref_name }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: release-wheel
-          path: dist
-      - name: Publish release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.ref_name }}
-        run: |
-          notes=$(mktemp)
-          awk -v version="${RELEASE_TAG#v}" '
-            $1 == "##" {
-              if (found) exit
-              found = $2 == version
-              next
-            }
-            found {print}
-          ' CHANGELOG.md > "$notes"
-          test -s "$notes"
-          printf '\nUse the source archive for OpenTUI and interactive browser control. The wheel contains the Python CLI. [Install from source](%s/%s/blob/%s/docs/INSTALL.md).\n' \
-            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$RELEASE_TAG" >> "$notes"
-          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" dist/*.whl dist/SHA256SUMS --clobber
-          else
-            gh release create "$RELEASE_TAG" dist/*.whl dist/SHA256SUMS --verify-tag \
-              --title "openpilot. ${RELEASE_TAG#v}" --notes-file "$notes" --prerelease
-          fi
-
   package:
-    needs: wheel
+    needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -81,26 +87,99 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: release-wheel
+          name: release-distribution
           path: dist
-      - name: Build and test the headless package
-        env:
-          IMAGE: ghcr.io/${{ github.repository }}:${{ github.ref_name }}
-          SOURCE: ${{ github.server_url }}/${{ github.repository }}
-          RELEASE_TAG: ${{ github.ref_name }}
-        run: |
-          docker build -f .github/Dockerfile.headless \
-            --label "org.opencontainers.image.source=$SOURCE" \
-            --label "org.opencontainers.image.version=${RELEASE_TAG#v}" \
-            --label "org.opencontainers.image.licenses=Apache-2.0" \
-            --tag "$IMAGE" dist
-          test "$(docker run --rm --network none "$IMAGE" --version)" = "openpilot. ${RELEASE_TAG#v}"
-          docker run --rm --network none "$IMAGE" --json doctor >/dev/null
-      - name: Publish to GitHub Packages
+      - name: Verify and publish the headless package
         env:
           GHCR_TOKEN: ${{ github.token }}
           GHCR_USER: ${{ github.actor }}
-          IMAGE: ghcr.io/${{ github.repository }}:${{ github.ref_name }}
+          SOURCE: ${{ github.server_url }}/${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
         run: |
+          set -eu
+          version=${RELEASE_TAG#v}
+          commit=$(jq -er '.commit' dist/release.json)
+          test "$commit" = "$(git rev-parse HEAD)"
+          repository=ghcr.io/${GITHUB_REPOSITORY,,}
+          image="$repository:$RELEASE_TAG"
+          wheel_hash=$(awk '$2 ~ /\.whl$/ { print $1 }' dist/SHA256SUMS)
           printf '%s\n' "$GHCR_TOKEN" | docker login ghcr.io --username "$GHCR_USER" --password-stdin
-          docker push "$IMAGE"
+          verify_image() {
+            test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")" = "$commit"
+            test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' "$image")" = "$version"
+            test "$(docker image inspect --format '{{index .Config.Labels "io.openpilot.wheel-sha256"}}' "$image")" = "$wheel_hash"
+            test "$(docker run --rm --network none "$image" --version)" = "openpilot. $version"
+            docker run --rm --network none "$image" --json doctor >/dev/null
+          }
+          if docker pull "$image" > pull.log 2>&1; then
+            verify_image
+          else
+            if ! grep -Eqi 'manifest unknown|manifest .* not found' pull.log; then
+              cat pull.log >&2
+              exit 1
+            fi
+            docker build -f .github/Dockerfile.headless \
+              --label "org.opencontainers.image.source=$SOURCE" \
+              --label "org.opencontainers.image.version=$version" \
+              --label "org.opencontainers.image.revision=$commit" \
+              --label "org.opencontainers.image.licenses=Apache-2.0" \
+              --label "io.openpilot.wheel-sha256=$wheel_hash" \
+              --tag "$image" dist
+            verify_image
+            docker push "$image"
+            docker pull "$image"
+            verify_image
+          fi
+
+  release:
+    needs: [build, package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      attestations: read
+    environment:
+      name: release
+      url: https://github.com/${{ github.repository }}/releases/tag/${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-distribution
+          path: dist
+      - name: Publish and verify GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          set -eu
+          version=$(python scripts/version.py check --tag "$RELEASE_TAG")
+          commit=$(jq -er '.commit' dist/release.json)
+          test "$commit" = "$(git rev-parse HEAD)"
+          notes=$(mktemp)
+          python scripts/version.py notes > "$notes"
+          printf '\nSource commit `%s`\n\n[Installation](%s/%s/blob/%s/docs/INSTALLATION.md) · [Updates](%s/%s/blob/%s/docs/UPDATES.md)\n' \
+            "$commit" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$RELEASE_TAG" \
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$RELEASE_TAG" >> "$notes"
+          releases=$(gh release list --limit 100 --json tagName)
+          if ! jq -e --arg tag "$RELEASE_TAG" 'any(.[]; .tagName == $tag)' <<< "$releases" >/dev/null; then
+            gh release create "$RELEASE_TAG" --verify-tag --draft --prerelease \
+              --title "openpilot. $version" --notes-file "$notes"
+          fi
+          current=$(gh release view "$RELEASE_TAG" --json assets,isDraft,isPrerelease,name,tagName)
+          jq -e --arg tag "$RELEASE_TAG" --arg name "openpilot. $version" \
+            '.tagName == $tag and .name == $name and .isPrerelease' <<< "$current" >/dev/null
+          stage=$(mktemp -d)
+          for path in dist/*; do
+            name=${path##*/}
+            if ! jq -e --arg file "$name" 'any(.assets[]; .name == $file)' <<< "$current" >/dev/null; then
+              gh release upload "$RELEASE_TAG" "$path"
+            fi
+            gh release download "$RELEASE_TAG" --pattern "$name" --dir "$stage"
+            cmp "$stage/$name" "$path"
+          done
+          (cd "$stage" && sha256sum --check SHA256SUMS)
+          gh attestation verify "$stage"/*.whl --repo "$GITHUB_REPOSITORY" --source-digest "$commit"
+          if jq -e '.isDraft' <<< "$current" >/dev/null; then
+            gh release edit "$RELEASE_TAG" --draft=false
+          fi
+          gh release view "$RELEASE_TAG" --json isDraft,url --jq 'select(.isDraft == false).url' | grep '^https://'

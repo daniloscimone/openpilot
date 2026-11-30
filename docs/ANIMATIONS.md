@@ -1,5 +1,7 @@
 # Animations
 
-Pilot Core follows `agent.visual` notifications. Tool execution can report typing, navigation or terminal activity as a visual substate. Explicit approval suspends geometric animation and keeps the action details readable.
+Pilot Core follows model requests, tool dispatch, verification, user handoff and maintenance events. Waiting for approval and waiting for manual authentication use static glyphs. A successful task or an activated update plays a short completion transition. The client prints verified reports after validation and displays model timing while requests are in progress.
 
-OpenTUI uses renderer-bound timelines and a terminal-native glyph grid. Choose Minimal, Balanced, Cinematic or Off. Use `/motion reduce` to disable continuous motion and `OPENPILOT_ASCII=1` for the terminal's plain glyph fallback.
+Use `/animations off`, `minimal`, `balanced` or `cinematic`. Timelines stop on completion or exit. The compact layout removes the glyph panel, and Off draws a static frame. `OPENPILOT_ASCII=1` selects the plain glyph fallback.
+
+![OpenTUI drawing live Pilot Core frames](images/tui-activity.gif)

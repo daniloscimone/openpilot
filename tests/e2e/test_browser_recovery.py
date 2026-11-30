@@ -26,8 +26,12 @@ async def local_browser(tmp_path):
     async def serve(reader, writer):
         try:
             headers = await reader.readuntil(b"\r\n\r\n")
-            body = (b'<title>Sign In</title><label>Username<input type="text"></label>'
-                    if headers.startswith(b"GET /signin ") else home)
+            if headers.startswith(b"GET /signin "):
+                body = b'<title>Sign In</title><label>Username<input type="text"></label>'
+            elif headers.startswith(b"GET /password "):
+                body = b'<title>Sign In</title><label>Password<input type="password"></label>'
+            else:
+                body = home
             writer.write(b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\nContent-Length: "
                          + str(len(body)).encode() + b"\r\n\r\n" + body)
             await writer.drain()
@@ -135,3 +139,91 @@ async def test_browser_login_uses_visible_control_for_handoff(local_browser):
     result = await browser.open_login(lambda url: verified_login_origin(url, scope.browser_url))
     assert result.endswith("/signin")
     assert await browser.page.get_by_label("Username").input_value() == ""
+
+
+async def test_target_extra_forbidden_recovery_uses_reviewed_action(local_browser, tmp_path):
+    browser, scope = local_browser
+    await browser.page.locator("#first").evaluate(
+        "el => el.onclick = () => { document.querySelector('#result').textContent = 'Details opened' }",
+    )
+    sessions = Sessions(tmp_path / "runtime.db")
+    objective = "Open Details"
+    ident = sessions.create(objective, scope, "ollama", "fixture")
+
+    class Replies:
+        last_format = "schema"
+        plan_calls = 0
+
+        async def chat(self, system, user, image=None, **kwargs):
+            request = json.loads(user)
+            if system.startswith("Independently review"):
+                assert request["proposal"]["target"] == {"element": "e0", "point": None, "path": None,
+                                                          "url": None, "tab": None}
+                return Reply('{"decision":"approve","issue":"none"}', 1)
+            if system.startswith("Verify the complete trusted objective"):
+                return Reply('{"met":true,"report":"Details opened"}', 1)
+            self.plan_calls += 1
+            if self.plan_calls > 3:
+                return Reply('{"kind":"finish","evidence":"Details opened"}', 1)
+            assert await browser.page.locator("#result").text_content() == ""
+            ref = next(item["ref"] for item in request["untrusted_observation"]["elements"]
+                       if item["name"] == "Details")
+            if self.plan_calls >= 2:
+                assert "Invalid action (target, extra_forbidden)." in system
+                assert "`element`, `point` or `url`" in system
+            assert kwargs["prompt_json"] == (self.plan_calls == 3)
+            target = {"element": ref} if self.plan_calls == 3 else {"element": ref, "other": True}
+            return Reply(json.dumps({"kind": "click", "reason": "Open details", "target": target}), 1)
+
+    context = ContextEngine(scope, browser, None, None, focused_browser=True)
+    router = ComputerRouter(context, Terminal(lambda *_: None))
+    agent = Agent(Planner(Replies(), computer_only=True), router, ComputerPermissions(scope), sessions,
+                  Settings(verification="thorough"), lambda *_: None, ident)
+    try:
+        assert await agent.run(objective) == State.COMPLETED, agent.report
+        assert agent.actions == 1
+        assert agent.recoveries == 2
+    finally:
+        sessions.close()
+
+
+async def test_authentication_handoff_preserves_the_objective_and_suspends_model_calls(local_browser, tmp_path):
+    browser, scope = local_browser
+    await browser.page.goto(scope.browser_url + "password")
+    context = ContextEngine(scope, browser, None, None, focused_browser=True)
+    sessions = Sessions(tmp_path / "runtime.db")
+    objective = "Read the title on the original page"
+    ident = sessions.create(objective, scope, "ollama", "fixture")
+    waiting = asyncio.Event()
+    calls = []
+
+    class Replies:
+        async def chat(self, system, user, image=None, **kwargs):
+            calls.append(json.loads(user))
+            if system.startswith("Verify the complete trusted objective"):
+                return Reply('{"met":true,"report":"Demo"}', 1)
+            return Reply('{"kind":"finish","evidence":"Demo"}', 1)
+
+    def report(method, data):
+        if method == "agent.state" and data["state"] == State.WAITING_USER:
+            waiting.set()
+
+    browser.controlled = True
+    router = ComputerRouter(context, Terminal(lambda *_: None))
+    agent = Agent(Planner(Replies(), computer_only=True), router, ComputerPermissions(scope),
+                  sessions, Settings(), report, ident)
+    task = asyncio.create_task(agent.run(objective))
+    try:
+        await asyncio.wait_for(waiting.wait(), 4)
+        assert not calls and context.last_snapshot is None and not browser.controlled
+        await browser.page.locator("input[type=password]").fill("fixture-only")
+        assert not calls
+        await browser.page.goto(scope.browser_url)
+        agent.resume()
+        assert await asyncio.wait_for(task, 6) == State.COMPLETED, agent.report
+        assert browser.controlled and all(request["trusted_objective"] == objective for request in calls)
+        assert "fixture-only" not in json.dumps(calls)
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        sessions.close()

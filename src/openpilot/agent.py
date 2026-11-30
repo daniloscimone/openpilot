@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from .config import Settings
 from .events import EventBus
-from .models import Action, Decision, Kind, Level, Result, State
+from .models import Action, AuthenticationRequired, Decision, Kind, Level, Result, State
 from .permissions import COMMANDS, CONTROL, READ, Permissions
 from .planner import Planner
 from .privacy import safe_text
@@ -121,11 +121,32 @@ class Agent:
             self.permissions.granted("terminal", kind) for kind in COMMANDS
         ):
             terminal = f"Working directory: {self.router.terminal_cwd}\n{terminal[-3000:]}"
-        context = await self.router.context.capture(
-            terminal,
-            image=visual or self.permissions.scope.preview or bool(
-                not self.router.computer_only and self.planner.vision and self.planner.vision.config.vision_verified),
-        )
+        browser = self.router.context.browser
+        was_controlled = bool(browser and browser.controlled)
+        try:
+            while True:
+                await self.gate.wait()
+                try:
+                    if browser:
+                        browser.controlled = was_controlled
+                    context = await self.router.context.capture(
+                        terminal, image=visual or self.permissions.scope.preview or bool(
+                            not self.router.computer_only and self.planner.vision
+                            and self.planner.vision.config.vision_verified),
+                    )
+                    break
+                except AuthenticationRequired:
+                    self.gate.clear()
+                    if browser:
+                        browser.controlled = False
+                    message = ("Accesso richiesto.\nCompleta l’autenticazione nel browser.\nPoi usa /resume."
+                               if self.settings.language == "it" else
+                               "Login required.\nComplete authentication in your browser.\nPress Resume when ready.")
+                    self.transition(State.WAITING_USER, message)
+                    self.events.publish("authentication.required", "waiting")
+        finally:
+            if browser:
+                browser.controlled = was_controlled
         self.publish("agent.context", context.model_dump(mode="json"))
         return context
 
@@ -342,6 +363,8 @@ class Agent:
                         return self.state
                     if self.actions - initial_actions >= self.settings.max_actions:
                         break
+                    if self.router.context.browser:
+                        await self.router.context.browser.require_manual_authentication()
                     if effect_key:
                         self.journal_action(effect_key, "pending")
                     self.events.publish("action.started", "running", tool=route, action=action.kind)
@@ -391,6 +414,11 @@ class Agent:
                 failures = 0
                 before = after
             except Exception as error:
+                if isinstance(error, AuthenticationRequired):
+                    if effect_key and self.journal.get(effect_key) == "pending" and not executed:
+                        self.journal_action(effect_key, "rejected")
+                    before = await self.snapshot()
+                    continue
                 browser_error = type(error).__module__.startswith("playwright.")
                 if not browser_error and not isinstance(error, (RuntimeError, TimeoutError, ValueError, OSError, LookupError)):
                     raise

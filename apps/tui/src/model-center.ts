@@ -124,7 +124,7 @@ export function registerModelCommands(registry: CommandRegistry, context: Contex
     },
   })
   registry.register({ name: "models", category: "Models", description: t("Inventario modelli", "Model inventory"), run: installed })
-  registry.register({ name: "local", aliases: ["setup"], category: "Models", description: t("Configurazione locale", "Local setup"), run: local })
+  registry.register({ name: "local", category: "Models", description: t("Configurazione locale", "Local setup"), run: local })
   registry.register({ name: "hardware", aliases: ["resources", "performance", "runtimes"], category: "Models",
     description: t("Hardware e risorse", "Hardware and resources"), run: () => show("Hardware", "hardware.get") })
   registry.register({ name: "profile", category: "Models", description: t("Profilo risorse", "Resource profile"),

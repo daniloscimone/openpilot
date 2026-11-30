@@ -133,7 +133,7 @@ class Provider:
 
     async def chat(self, system: str, user: str, image: bytes | None = None,
                    *, schema: dict | None = None, fallback_token_limit: int | None = None,
-                   fallback_instructions: str | None = None) -> Reply:
+                   fallback_instructions: str | None = None, prompt_json: bool = False) -> Reply:
         config = self.config
         if not config.model:
             raise ValueError("Select an AI model.")
@@ -153,7 +153,7 @@ class Provider:
             }
             if "ollama_think" in self.runtime:
                 payload["think"] = self.runtime["ollama_think"]
-            if not self._ollama_prompt_json:
+            if not (self._ollama_prompt_json or prompt_json):
                 self.last_format = "schema" if schema else "json"
                 try:
                     data = await self._request("POST", "/api/chat", payload)
@@ -162,7 +162,7 @@ class Provider:
                         raise RuntimeError("Choose a local Ollama model for JSON compatibility mode.") from None
                     self._ollama_prompt_json = True
                     self.report("retrying", {"reason": "structured_output_unavailable"})
-            if self._ollama_prompt_json:
+            if self._ollama_prompt_json or prompt_json:
                 payload.pop("format")
                 payload["think"] = False
                 if fallback_token_limit is not None:
@@ -175,23 +175,24 @@ class Provider:
                 messages[0]["content"] = instructions
                 purpose = "action" if schema and "oneOf" in schema else "object"
                 native_tool = bool(schema and self.runtime.get("ollama_tools") and "tools" in self._ollama_capabilities
-                                   and purpose not in self._unsupported_tools)
+                                   and purpose not in self._unsupported_tools and not prompt_json)
                 if native_tool:
-                    arguments = schema if "properties" in schema else {
-                        "type": "object", "properties": {
-                            "kind": {"type": "string"},
-                            "reason": {"type": "string"},
-                            "element": {"type": "string"},
-                            "text": {"type": "string"},
-                            "evidence": {"type": "string"},
-                            "url": {"type": "string"},
-                            "point": {"type": "array", "items": {"type": "number"}},
-                            "drop_point": {"type": "array", "items": {"type": "number"}},
-                            "drop_element": {"type": "string"},
-                            "key": {"type": "string"},
-                            "delta": {"type": "array", "items": {"type": "integer"}},
-                        }, "required": ["kind"],
-                    }
+                    arguments = schema
+                    if purpose == "action":
+                        properties = {key: value for variant in schema["oneOf"]
+                                      for key, value in variant["properties"].items() if key != "kind"}
+                        properties["kind"] = {"enum": list(dict.fromkeys(
+                            variant["properties"]["kind"]["const"] for variant in schema["oneOf"]
+                        ))}
+                        # The planner applies per-kind validation after the provider returns.
+                        for key in ("element", "drop_element"):
+                            if key in properties:
+                                properties[key] = {"enum": sorted({
+                                    ref for variant in schema["oneOf"]
+                                    for ref in variant["properties"].get(key, {}).get("enum", [])
+                                })}
+                        arguments = {"type": "object", "properties": properties,
+                                     "required": ["kind", "reason"], "additionalProperties": False}
                     payload["tools"] = [{"type": "function", "function": {
                         "name": "emit_result", "description": "Return the requested structured result.",
                         "parameters": arguments,

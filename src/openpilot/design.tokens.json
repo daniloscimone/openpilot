@@ -29,6 +29,18 @@
     "cinematic": {"tempo": 1.15, "fps": 30}
   },
   "states": {
+    "STARTING": ["Starting", "Avvio", "accent"],
+    "CONNECTING": ["Connecting", "Connessione", "info"],
+    "LOADING_MODEL": ["Loading model", "Caricamento modello", "info"],
+    "THINKING": ["Thinking", "Elaborazione", "accent"],
+    "REVIEWING": ["Reviewing", "Revisione", "info"],
+    "RESPONDING": ["Responding", "Risposta", "accent"],
+    "BROWSER_CONTROL": ["Browser control", "Browser", "info"],
+    "DESKTOP_CONTROL": ["Desktop control", "Schermo", "info"],
+    "WAITING_USER": ["Waiting for you", "Attendo il tuo intervento", "warning"],
+    "INSTALLING": ["Installing", "Installazione", "info"],
+    "UPDATING": ["Updating", "Aggiornamento", "info"],
+    "ERROR": ["Error", "Errore", "danger"],
     "IDLE": ["Idle", "Inattivo", "textSecondary"],
     "OBSERVING": ["Observing", "Osservazione", "info"],
     "ANALYZING": ["Analyzing", "Analisi", "info"],
