@@ -27,7 +27,7 @@ test("activity is compact, stable in width, and never renders a fake progress ba
       expect(coreFrame(state, phase, true)).toMatch(/^[ -~]{7}$/)
     }
   }
-  expect(coreFrame("THINKING", 0)).not.toEqual(coreFrame("THINKING", .5))
+  expect(coreFrame("THINKING", 0)).not.toEqual(coreFrame("THINKING", .35))
   expect(coreFrame("RESPONDING", 0)).not.toEqual(coreFrame("RESPONDING", .75))
   expect(coreFrame("COMPLETED", 1)).toBe("   ✓   ")
 })

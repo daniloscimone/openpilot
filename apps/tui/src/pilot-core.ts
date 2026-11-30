@@ -55,10 +55,8 @@ export function coreFrame(state: PilotState, fraction: number, ascii = false): s
         cells[1 + 2 * (Math.floor(frame / 3) % 3)] = "●"
         break
       case "REVIEWING": case "VERIFYING":
-        cells[1] = frame < 5 ? "·" : "✓"
-        cells[3] = frame < 10 ? "·" : "✓"
-        cells[5] = "·"
-        cells[5 - 2 * (Math.floor(frame / 5) % 3)] = "●"
+        for (const index of [1, 3, 5]) cells[index] = "·"
+        cells[5 - 2 * (Math.floor(frame / 4) % 3)] = "●"
         break
       case "RESPONDING": case "TYPING":
         cells[1] = "─"; cells[2] = "─"; cells[3] = "─"

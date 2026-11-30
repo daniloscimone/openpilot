@@ -2,7 +2,7 @@
 
 Send `Apri Safari e visita GitHub`, `Apri TextEdit` or a web address from the TUI. A direct app or URL launch works before model setup. Use `/apps` for installed application names and `/app inspect NAME` for the process and window information the platform exposes.
 
-On macOS, use `/windows` to list visible windows, `/windows use ID` to authorize one, and `/windows inspect ID` to see accessible controls. `/windows focus ID` raises the selected window. `/windows move ID X Y WIDTH HEIGHT` requests size and position changes. `/app quit NAME` asks you to confirm the reported PID before requesting a normal quit. Native input checks window ownership and focus before dispatch.
+On macOS, a Full Access session can select a uniquely identified native browser window for a follow-up task when both OS permissions are granted. A newly opened application can also retain an unambiguous window. Use `/windows` to list visible windows, `/windows use ID` to authorize one, and `/windows inspect ID` to see accessible controls. `/windows focus ID` raises the selected window. `/windows move ID X Y WIDTH HEIGHT` requests size and position changes. `/app quit NAME` asks you to confirm the reported PID before requesting a normal quit. Native input checks window ownership and focus before dispatch.
 
 The `computer` extra supplies the macOS bindings. Screen Recording and Accessibility are granted in macOS System Settings. **Ctrl+D** selects the main display. The capture buffers stay in memory. **Ctrl+C** or **Cmd+Option+Shift+Esc** stops an active macOS task. The screen adapter uses Quartz and Accessibility. ScreenCaptureKit and native Windows and Linux input are pending.
 

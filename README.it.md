@@ -6,7 +6,9 @@ Scrivi una richiesta per aprire un’app, navigare nel browser o lavorare in un 
 
 [English](README.md) · [Release](https://github.com/daniloscimone/openpilot/releases) · [Risultati delle prove](docs/PROGRESS.md)
 
-![Interfaccia di openpilot. nel terminale](docs/images/tui.png)
+Versione sorgente: **0.4.2 in anteprima**. Le build pubblicate sono nella pagina [Release](https://github.com/daniloscimone/openpilot/releases).
+
+![Interfaccia di openpilot. nel terminale (anteprima precedente)](docs/images/tui.png)
 
 ## Installazione
 
@@ -27,7 +29,7 @@ Premi **Ctrl+O** e scegli **Locale** per riusare i modelli Ollama installati. `/
 ## Uso
 
 - Prova «Apri Safari e visita GitHub» o «Apri TextEdit». Un indirizzo web si apre nel browser scelto da Auto. `/browser safari` salva la preferenza. [Selezione del browser](docs/BROWSERS.md)
-- Su macOS, usa `/windows use ID` per autorizzare una finestra o **Ctrl+D** per selezionare lo schermo. Il launcher richiede Registrazione schermo e Accessibilità in Impostazioni di Sistema. [Controllo del computer](docs/COMPUTER_USE.md)
+- Su macOS, con `/permissions full` openpilot può riutilizzare una finestra del browser visibile e identificata senza ambiguità. Se ci sono più finestre, usa `/windows use ID`; **Ctrl+D** seleziona lo schermo. Il launcher richiede Registrazione schermo e Accessibilità in Impostazioni di Sistema. [Controllo del computer](docs/COMPUTER_USE.md)
 - Usa `/browser testing` per le attività strutturate con Playwright. Chromium mantiene un profilo separato. Completa l’accesso in prima persona e usa `/resume` sul sito di partenza.
 - Usa `/workspace PATH` e `/engineer ATTIVITÀ` per lavorare su un progetto. **Ctrl+C** interrompe, **Ctrl+P** apre i comandi e Freccia su richiama le richieste già inviate. [Comandi](docs/COMMANDS.md)
 
@@ -36,6 +38,8 @@ python -m http.server 8000 --bind 127.0.0.1 --directory examples/practice_quiz
 ```
 
 Il quiz locale consente di provare i controlli. Le domande con immagini richiedono un modello visivo.
+
+L’indicatore di attività occupa una riga e segue lo stato reale della task. `/animations off` disattiva il movimento.
 
 ## Aggiornamenti e piattaforme
 
