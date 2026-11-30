@@ -1,8 +1,10 @@
-name: Distribute a tagged version
+name: Distribute a verified version
 
 on:
   push:
+    branches: [main]
     tags: ['v*']
+    paths: ['VERSION']
   workflow_dispatch:
 
 permissions:
@@ -15,11 +17,13 @@ concurrency:
 
 jobs:
   verify:
-    if: github.repository == 'daniloscimone/openpilot' && github.ref_type == 'tag'
+    if: github.repository == 'daniloscimone/openpilot' && (github.ref_type == 'tag' || github.ref == 'refs/heads/main')
     uses: ./.github/workflows/verify.yml
 
   build:
     needs: verify
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -35,9 +39,22 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: '1.4.5'
+      - name: Resolve release version
+        id: version
+        run: |
+          set -eu
+          version=$(python scripts/version.py check)
+          tag="v$version"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            test "$GITHUB_REF_NAME" = "$tag"
+          fi
+          if git rev-parse --verify "refs/tags/$tag" >/dev/null 2>&1; then
+            test "$(git rev-parse "refs/tags/$tag^{commit}")" = "$(git rev-parse HEAD)"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - name: Build and verify release artifacts
         env:
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
         run: |
           set -eu
           git merge-base --is-ancestor HEAD origin/main
@@ -94,7 +111,7 @@ jobs:
           GHCR_TOKEN: ${{ github.token }}
           GHCR_USER: ${{ github.actor }}
           SOURCE: ${{ github.server_url }}/${{ github.repository }}
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ needs.build.outputs.tag }}
         run: |
           set -eu
           version=${RELEASE_TAG#v}
@@ -114,7 +131,7 @@ jobs:
           if docker pull "$image" > pull.log 2>&1; then
             verify_image
           else
-            if ! grep -Eqi 'manifest unknown|manifest .* not found' pull.log; then
+            if ! grep -Eqi 'manifest unknown|manifest .* not found' pull.log && ! grep -Fq "$image: not found" pull.log; then
               cat pull.log >&2
               exit 1
             fi
@@ -139,7 +156,7 @@ jobs:
       attestations: read
     environment:
       name: release
-      url: https://github.com/${{ github.repository }}/releases/tag/${{ github.ref_name }}
+      url: https://github.com/${{ github.repository }}/releases/tag/${{ needs.build.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -149,12 +166,21 @@ jobs:
       - name: Publish and verify GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ needs.build.outputs.tag }}
         run: |
           set -eu
           version=$(python scripts/version.py check --tag "$RELEASE_TAG")
           commit=$(jq -er '.commit' dist/release.json)
           test "$commit" = "$(git rev-parse HEAD)"
+          if git ls-remote --exit-code origin "refs/tags/$RELEASE_TAG" >/dev/null; then
+            git fetch --no-tags origin "refs/tags/$RELEASE_TAG:refs/tags/$RELEASE_TAG"
+            test "$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")" = "$commit"
+          else
+            status=$?
+            test "$status" = 2
+            git tag "$RELEASE_TAG" "$commit"
+            git push origin "refs/tags/$RELEASE_TAG"
+          fi
           notes=$(mktemp)
           python scripts/version.py notes > "$notes"
           printf '\nSource commit `%s`\n\n[Installation](%s/%s/blob/%s/docs/INSTALLATION.md) · [Updates](%s/%s/blob/%s/docs/UPDATES.md)\n' \

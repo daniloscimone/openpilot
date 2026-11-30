@@ -1,5 +1,13 @@
 # Installation
 
+## Managed bootstrap (preview)
+
+With Python 3.12 and Bun 1.4.5 installed, download and inspect `scripts/bootstrap.py` from the official repository. Run `python3.12 bootstrap.py --plan` to see the selected complete published release, or run without `--plan` to review and approve a fresh managed installation. `--tag v0.4.3` selects an exact published release. The bootstrap does not overwrite existing launchers, install system tools or remove models. It verifies checksums and tag metadata and uses the existing full-profile installer. Run as a normal macOS or Linux user. Clean-system validation is pending.
+
+The npm wrapper can be packed locally from `packages/npm` with `npm pack`; run the installed `openpilot-install` command with the same options. The Homebrew formula generator takes a published version and its verified source archive SHA-256. These wrappers install the bootstrap launcher, not the application itself; run `openpilot-install` to approve application setup. The external npm registry and custom tap have not been published.
+
+## Source checkout
+
 Use Python 3.12 and Bun 1.4.5 from your normal package manager. In the source checkout, run the plan for the profile you want, then apply it. The installer asks for confirmation before installing dependencies into a private virtual environment.
 
 ```sh
