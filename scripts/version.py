@@ -23,6 +23,7 @@ def files(version: Version) -> dict[Path, str]:
         ("pyproject.toml", r'^version = "[^"]+"$', version.wheel_version()),
         ("src/openpilot/__init__.py", r'^__version__ = "[^"]+"$', str(version)),
         ("apps/tui/package.json", r'^  "version": "[^"]+",$', str(version)),
+        ("packages/npm/package.json", r'^  "version": "[^"]+",$', str(version)),
     ):
         path = ROOT / file
         content, count = re.subn(pattern, lambda m: re.sub(r'"[^"\n]+"(?=,?$)', f'"{value}"', m[0]),

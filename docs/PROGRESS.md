@@ -1,5 +1,9 @@
 # Progress
 
+## 0.4.3 · Distribution and installation (proposed)
+
+The 0.4.2 main-branch checks passed (run 46512147632). This change prepares automatic versioned distribution and a fresh-install bootstrap. External registry publication and clean-system setup checks remain pending.
+
 ## 0.4.2 · Native window continuity and motion (proposed)
 
 The development branch adds automatic selection of an unambiguous native browser window with Full Access and macOS permissions, and a compact activity indicator. The initial animation test failed because two sampled frames belonged to the same loop phase; the assertion now compares distinct phases. New fixtures cover window identity and the permission gate. CI and real Mac input checks are pending. Existing captures show an earlier preview.

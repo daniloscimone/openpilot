@@ -6,11 +6,23 @@ Use a natural-language request to open an installed app, navigate in a browser o
 
 [Italiano](README.it.md) · [Releases](https://github.com/daniloscimone/openpilot/releases) · [Test results](docs/PROGRESS.md)
 
-Current source: **0.4.2 development preview**. Published builds are listed under [Releases](https://github.com/daniloscimone/openpilot/releases).
+Current source: **0.4.3 development preview**. Published builds are listed under [Releases](https://github.com/daniloscimone/openpilot/releases).
 
 ![openpilot. terminal interface (earlier preview)](docs/images/tui.png)
 
 ## Install
+
+With Python 3.12 and Bun 1.4.5 already installed, download and inspect the managed installer for macOS or Linux:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/daniloscimone/openpilot/main/scripts/bootstrap.py -o openpilot-install.py
+python3.12 openpilot-install.py --plan
+python3.12 openpilot-install.py
+```
+
+This selects a complete published numeric preview release. npm and Homebrew launcher source is available but not yet published. Clean-system installation testing remains pending. See [installation](docs/INSTALLATION.md).
+
+### Install from source
 
 Use Python 3.12 and Bun 1.4.5. The source installer shows its plan and asks before applying it. Choose `full` to include Playwright Chromium. [Installation guide](docs/INSTALLATION.md)
 

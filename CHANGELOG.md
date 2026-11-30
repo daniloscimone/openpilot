@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.3 development preview
+
+- Start distribution automatically on a version-changing push to main, after source verification. Verify the GHCR package before creating the release tag and publishing release assets.
+- Recognize the GHCR missing-image response seen during 0.4.1 publication without ignoring unrelated pull errors.
+- Add a managed installation bootstrap and prepare npm and Homebrew launcher source. Clean-system validation and external registry publication remain pending.
+
 ## 0.4.2 development preview
 
 - Reuse an unambiguous visible native browser window for follow-up tasks under Full Access on macOS, with Screen Recording and Accessibility granted.

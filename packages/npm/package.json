@@ -1,0 +1,23 @@
+{
+  "name": "@daniloscimone/openpilot",
+  "version": "0.4.3",
+  "description": "Installer launcher for openpilot.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/daniloscimone/openpilot.git"
+  },
+  "bin": {
+    "openpilot-install": "bin/install.cjs"
+  },
+  "files": [
+    "bin/install.cjs",
+    "bootstrap.py"
+  ],
+  "scripts": {
+    "prepack": "node prepare.cjs"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

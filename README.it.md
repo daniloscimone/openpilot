@@ -6,11 +6,23 @@ Scrivi una richiesta per aprire un’app, navigare nel browser o lavorare in un 
 
 [English](README.md) · [Release](https://github.com/daniloscimone/openpilot/releases) · [Risultati delle prove](docs/PROGRESS.md)
 
-Versione sorgente: **0.4.2 in anteprima**. Le build pubblicate sono nella pagina [Release](https://github.com/daniloscimone/openpilot/releases).
+Versione sorgente: **0.4.3 in anteprima**. Le build pubblicate sono nella pagina [Release](https://github.com/daniloscimone/openpilot/releases).
 
 ![Interfaccia di openpilot. nel terminale (anteprima precedente)](docs/images/tui.png)
 
 ## Installazione
+
+Con Python 3.12 e Bun 1.4.5 già installati, scarica e controlla l’installer gestito per macOS o Linux:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/daniloscimone/openpilot/main/scripts/bootstrap.py -o openpilot-install.py
+python3.12 openpilot-install.py --plan
+python3.12 openpilot-install.py
+```
+
+Lo script seleziona una release numerica completa già pubblicata. I launcher npm e Homebrew sono predisposti nel sorgente, ma non ancora pubblicati. Le prove su sistemi puliti sono da completare. Vedi la [guida](docs/INSTALLATION.md).
+
+### Installazione da sorgente
 
 Servono Python 3.12 e Bun 1.4.5. L’installer mostra il piano e chiede conferma prima di applicarlo. Scegli `full` per includere Chromium con Playwright. [Guida all’installazione](docs/INSTALLATION.md)
 
