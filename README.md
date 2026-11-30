@@ -6,7 +6,9 @@ Use a natural-language request to open an installed app, navigate in a browser o
 
 [Italiano](README.it.md) · [Releases](https://github.com/daniloscimone/openpilot/releases) · [Test results](docs/PROGRESS.md)
 
-![openpilot. terminal interface](docs/images/tui.png)
+Current source: **0.4.2 development preview**. Published builds are listed under [Releases](https://github.com/daniloscimone/openpilot/releases).
+
+![openpilot. terminal interface (earlier preview)](docs/images/tui.png)
 
 ## Install
 
@@ -27,7 +29,7 @@ Press **Ctrl+O** and choose **Local** to reuse installed Ollama models. `/model 
 ## Run a task
 
 - Try “Open Safari and visit GitHub” or “Open TextEdit”. A web address opens in the browser selected by Auto. `/browser safari` saves a preference. [Browser selection](docs/BROWSERS.md)
-- Use `/windows use ID` to authorize an existing macOS window, or **Ctrl+D** to select the screen. The launcher needs Screen Recording and Accessibility in macOS System Settings. [Computer use](docs/COMPUTER_USE.md)
+- On macOS, `/permissions full` can reuse a uniquely identified visible native browser window for follow-up tasks. Use `/windows use ID` if several windows are open, or **Ctrl+D** to select the screen. The launcher needs Screen Recording and Accessibility in macOS System Settings. [Computer use](docs/COMPUTER_USE.md)
 - Use `/browser testing` for structured Playwright tasks. Chromium keeps its own profile. Complete sign-in yourself when asked, then use `/resume` on the original site.
 - Use `/workspace PATH` and `/engineer TASK` to work in a project. **Ctrl+C** stops work, **Ctrl+P** opens the command palette and Up recalls sent requests. [Commands](docs/COMMANDS.md)
 
@@ -36,6 +38,8 @@ python -m http.server 8000 --bind 127.0.0.1 --directory examples/practice_quiz
 ```
 
 Use the loopback quiz to test controls. It includes image questions that need a vision model.
+
+The activity indicator uses one line and follows actual task states. Use `/animations off` for static feedback.
 
 ## Updates and support
 

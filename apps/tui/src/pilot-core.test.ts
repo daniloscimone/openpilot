@@ -17,3 +17,17 @@ test("dashboard renders recorded values and an explicit empty state", () => {
   expect(sparkline([0, 2], true)).toBe(".@")
   expect(formatDashboard({ ...stats, sessions: 1, tokens: 74 }, true, false)).toContain("74")
 })
+
+test("activity is compact, stable in width, and never renders a fake progress bar", () => {
+  for (const state of ["THINKING", "RESPONDING", "VERIFYING", "UPDATING", "COMPLETED", "IDLE"] as const) {
+    for (const phase of [0, .25, .5, .75, 1, NaN]) {
+      const frame = coreFrame(state, phase)
+      expect(frame.length).toBe(7)
+      expect(frame).not.toContain("\n")
+      expect(coreFrame(state, phase, true)).toMatch(/^[ -~]{7}$/)
+    }
+  }
+  expect(coreFrame("THINKING", 0)).not.toEqual(coreFrame("THINKING", .35))
+  expect(coreFrame("RESPONDING", 0)).not.toEqual(coreFrame("RESPONDING", .75))
+  expect(coreFrame("COMPLETED", 1)).toBe("   ✓   ")
+})

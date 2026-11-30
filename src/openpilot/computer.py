@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 from .agent import Agent
 from .applications import RECENT_PDF, Application, ApplicationManager, application_request
 from .browser import origin
-from .browser_manager import BrowserManager, InstalledBrowser, browser_name
+from .browser_manager import BrowserManager, InstalledBrowser, browser_name, unique_native_window
 from .config import ProviderConfig, save_settings
 from .context import ContextEngine
 from .desktop import Desktop, mac_permissions
@@ -499,6 +499,8 @@ class ComputerService(Service):
         if operation != "use":
             raise ValueError("Select use or inspect for a window.")
         self.native_window = (ident, item["pid"], item["app"])
+        self.browsers.session_app = None
+        self.browsers.authorized = None
         for browser in await self.browsers.discover():
             if ident in {entry["id"] for entry in (await self.applications.state(browser.application))["windows"]}:
                 self.browsers.session_app = browser.application.id
@@ -515,6 +517,11 @@ class ComputerService(Service):
         state = (await self.browsers.open(browser, url) if browser else await self.applications.open(app, url))
         if browser is None:
             self.browsers.session_app = None
+        if self.native_auto_allowed():
+            self.native_window = unique_native_window(state.get("windows", []))
+            if browser and self.native_window:
+                window, pid, _ = self.native_window
+                self.browsers.authorized = (app.id, window, pid)
         italian = self.settings.language == "it"
         message = (f"{app.name} è in esecuzione." if italian else f"{app.name} is running.")
         if state["running"] is not True or url:
@@ -555,6 +562,39 @@ class ComputerService(Service):
         if selected is None:
             raise LookupError("No native browser was found. Choose /browser testing to use managed Chromium.")
         return await self.open_application(selected.application, selected, destination)
+
+    def native_auto_allowed(self) -> bool:
+        if self.scope.level != Level.FULL_ACCESS:
+            return False
+        permissions = mac_permissions()
+        return permissions["screen"] and permissions["accessibility"]
+
+    async def discover_native_browser_window(self) -> None:
+        """Reuse only a unique visible window under the user's Full Access grant."""
+        if self.native_window or not self.native_auto_allowed():
+            return
+        preference = self.settings.browser_preference
+        if preference == "testing" and not self.browsers.session_app:
+            return
+        choices = await self.browsers.discover()
+        if self.browsers.session_app:
+            choices = [item for item in choices if item.application.id == self.browsers.session_app]
+        elif preference == "default":
+            choices = [item for item in choices if item.default]
+        elif preference not in {"auto", "native"}:
+            choices = [item for item in choices if preference in {item.name, item.application.id}]
+        candidates = []
+        for browser in choices:
+            state = await self.applications.state(browser.application)
+            candidates.extend((browser, window) for window in state.get("windows", []))
+        target = unique_native_window([window for _, window in candidates])
+        if target is None:
+            return
+        browser = next(browser for browser, window in candidates
+                       if (window["id"], window["pid"], window["app"]) == target)
+        self.native_window = target
+        self.browsers.session_app = browser.application.id
+        self.browsers.authorized = (browser.application.id, target[0], target[1])
 
     async def native_task(self, objective: str) -> dict:
         selected = self.native_window
@@ -666,7 +706,8 @@ class ComputerService(Service):
         if native:
             return native
         current = await self.browser.select_current_page() if self.browser and self.browser.connected else None
-        active = "browser" if current else ("screen" if self.scope.mode == Mode.DESKTOP else None)
+        active = ("browser" if self.browsers.session_app or current else
+                  "screen" if self.native_window or self.scope.mode == Mode.DESKTOP else None)
         self.emit("task.phase", {"phase": "understanding"})
         task = await IntentResolutionEngine(None, self.prepare_route).resolve(objective, surface, current=current,
                                                                                active_surface=active)
@@ -686,12 +727,16 @@ class ComputerService(Service):
         ) if intent.destination else None
         if intent.operation == "open":
             return await self.open_website(destination)
+        if intent.operation == "act" and not destination and (not current or self.browsers.session_app):
+            await self.discover_native_browser_window()
         if self.settings.browser_preference != "testing" and (
             self.native_window or self.browsers.session_app
             or self.settings.browser_preference not in {"auto", "default"}
         ):
-            if intent.operation == "act" and not destination and self.native_window:
-                return await self.native_task(task.objective)
+            if intent.operation == "act" and not destination and self.browsers.session_app:
+                await self.discover_native_browser_window()
+                if self.native_window:
+                    return await self.native_task(task.objective)
             raise LookupError("Select the native browser window with /windows, or choose /browser testing for this task.")
         if destination:
             parts = urlsplit(destination)

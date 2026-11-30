@@ -1,5 +1,9 @@
 # Progress
 
+## 0.4.2 · Native window continuity and motion (proposed)
+
+The development branch adds automatic selection of an unambiguous native browser window with Full Access and macOS permissions, and a compact activity indicator. The initial animation test failed because two sampled frames belonged to the same loop phase; the assertion now compares distinct phases. New fixtures cover window identity and the permission gate. CI and real Mac input checks are pending. Existing captures show an earlier preview.
+
 ## 0.4.1 · CI portability fixes
 
 The 0.4.0 source reached `main`. The Windows job failed to decode the changelog with its default encoding. The Linux x64 job failed two model setup tests because the runner had no Ollama server. The 0.4.1 changes read project metadata as UTF-8 and give those fixtures their own health probe. The targeted Ollama tests and version check under a non-UTF-8 locale passed locally. [0.4.0 workflow](https://github.com/daniloscimone/openpilot/actions/runs/46493604148)

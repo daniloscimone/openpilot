@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.2 development preview
+
+- Reuse an unambiguous visible native browser window for follow-up tasks under Full Access on macOS, with Screen Recording and Accessibility granted.
+- Retain the selected native window after opening an app when it can be identified.
+- Replace the large Pilot Core panel with a single-line monochrome activity indicator and a short completion transition. Keep the animation clock across layout redraws.
+- Add window-selection and animation regression fixtures. Native input and authentication still require live Mac testing.
+
 ## 0.4.1 development preview
 
 - This preview includes the native browser and application launcher, sign-in handoff, OpenTUI history and shortcuts, and managed installer updates from 0.4.0.

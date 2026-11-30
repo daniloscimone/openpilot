@@ -27,7 +27,8 @@ class TaskIntent:
 
 INSTRUCTIONS = """Classify the trusted computer request. Use browser for web pages, site names,
 links and browser follow-ups. Use screen for a visible window, desktop, or a native application.
-When unspecified, prefer the latest active surface. Operations: open (only opening),
+When unspecified, prefer the latest active surface. For "this page", "questa pagina",
+"continue here" or "continua qui", do not invent a destination. Operations: open (only opening),
 login (open a sign-in page for manual authentication), act (do work, including open plus a
 second action), resume (continue an earlier task). destination is the exact substring naming
 the website or the URL as written by the user, or null for the current surface. Never invent

@@ -25,6 +25,18 @@ def browser_name(label: str) -> str | None:
                  if term in {normalize(alias) for alias in (name, *aliases)}), None)
 
 
+def unique_native_window(windows: list[dict]) -> tuple[int, int, str] | None:
+    """Select a window only when its observed identity is unambiguous."""
+    identities = {
+        (item["id"], item["pid"], item["app"])
+        for item in windows
+        if type(item.get("id")) is int and item["id"] > 0
+        and type(item.get("pid")) is int and item["pid"] > 0
+        and isinstance(item.get("app"), str) and item["app"]
+    }
+    return next(iter(identities)) if len(identities) == 1 else None
+
+
 @dataclass(frozen=True)
 class InstalledBrowser:
     name: str
