@@ -48,7 +48,8 @@ def verify_base(base: str, version: Version) -> None:
     if not base or set(base) == {"0"}:
         return
     paths = git("diff", "--name-only", "--end-of-options", base, "HEAD").splitlines()
-    if not any(path.startswith(("src/", "apps/", "packages/", "scripts/", ".github/")) or path == "pyproject.toml"
+    if not any(path.startswith(("src/", "apps/", "packages/", "scripts/", ".github/")) or path in {"pyproject.toml", "install", "start", "uninstall",
+                           "install.cmd", "start.cmd", "uninstall.cmd"}
                for path in paths):
         return
     try:

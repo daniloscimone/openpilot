@@ -73,6 +73,48 @@ jobs:
       - run: bun run --cwd apps/tui check
       - run: bun test --cwd apps/tui
 
+  source-launchers:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+      - name: Install, start and uninstall on macOS and Linux
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -eu
+          ./install --profile lightweight --plan
+          test ! -e .venv-openpilot-lightweight
+          ./install --profile lightweight --yes
+          test "$(./start --profile lightweight --version)" = "openpilot. $(cat VERSION)"
+          ./uninstall --profile lightweight --plan
+          test -d .venv-openpilot-lightweight
+          ./uninstall --profile lightweight --yes
+          test ! -e .venv-openpilot-lightweight
+      - name: Install, start and uninstall on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          & .\install.cmd --profile lightweight --plan
+          if ($LASTEXITCODE -ne 0 -or (Test-Path .venv-openpilot-lightweight)) { throw "Install plan failed" }
+          & .\install.cmd --profile lightweight --yes
+          if ($LASTEXITCODE -ne 0) { throw "Installation failed" }
+          $version = & .\start.cmd --profile lightweight --version
+          if ($LASTEXITCODE -ne 0 -or $version -ne "openpilot. $((Get-Content VERSION -Raw).Trim())") { throw "Version mismatch" }
+          & .\uninstall.cmd --profile lightweight --plan
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path .venv-openpilot-lightweight)) { throw "Removal plan failed" }
+          & .\uninstall.cmd --profile lightweight --yes
+          if ($LASTEXITCODE -ne 0 -or (Test-Path .venv-openpilot-lightweight)) { throw "Removal failed" }
+
   secrets:
     runs-on: ubuntu-latest
     permissions:

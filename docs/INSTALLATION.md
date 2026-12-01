@@ -8,6 +8,10 @@ The npm wrapper can be packed locally from `packages/npm` with `npm pack`; run t
 
 ## Source checkout
 
+From the repository root on macOS or Linux, run `./install`, then `./start`. On Windows PowerShell, run `.\install.cmd`, then `.\start.cmd`. The default is `full`; pass the same `--profile` to each command if you choose another profile. Python 3.12 and Bun 1.4.5 must already be on the system. The installer shows its plan and asks before changing files. `--plan` previews installation or removal; `--yes` explicitly approves it. `--wheelhouse PATH` is available for installation. `./start --version` (or `.\start.cmd --version`) verifies the version. Run installation again after updating the source. These launchers are separate from the managed global `pilot` installation.
+
+### Direct Python commands
+
 Use Python 3.12 and Bun 1.4.5 from your normal package manager. In the source checkout, run the plan for the profile you want, then apply it. The installer asks for confirmation before installing dependencies into a private virtual environment.
 
 ```sh

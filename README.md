@@ -6,7 +6,7 @@ Use a natural-language request to open an installed app, navigate in a browser o
 
 [Italiano](README.it.md) · [Releases](https://github.com/daniloscimone/openpilot/releases) · [Test results](docs/PROGRESS.md)
 
-Current source: **0.4.3 development preview**. Published builds are listed under [Releases](https://github.com/daniloscimone/openpilot/releases).
+Current source: **0.4.4 development preview**. Published builds are listed under [Releases](https://github.com/daniloscimone/openpilot/releases).
 
 ![openpilot. terminal interface (earlier preview)](docs/images/tui.png)
 
@@ -24,15 +24,27 @@ This selects a complete published numeric preview release. npm and Homebrew laun
 
 ### Install from source
 
-Use Python 3.12 and Bun 1.4.5. The source installer shows its plan and asks before applying it. Choose `full` to include Playwright Chromium. [Installation guide](docs/INSTALLATION.md)
+Install Python 3.12 and Bun 1.4.5 first. The launchers install into a private environment in the checkout and ask for confirmation. The default `full` profile includes Playwright Chromium. Use `--profile native` for macOS native control without the testing browser, or `--profile lightweight` for the core.
+
+**macOS / Linux**
 
 ```sh
 git clone https://github.com/daniloscimone/openpilot.git
 cd openpilot
-python3.12 scripts/install.py --profile native --apply
-.venv-openpilot-native/bin/pilot --version
-.venv-openpilot-native/bin/pilot
+./install
+./start
 ```
+
+**Windows (PowerShell)**
+
+```powershell
+git clone https://github.com/daniloscimone/openpilot.git
+cd openpilot
+.\install.cmd
+.\start.cmd
+```
+
+Run `./uninstall` or `.\uninstall.cmd` to remove the selected source environment. Use `--plan` to preview, `--yes` to approve non-interactively, and `--profile NAME` consistently across commands. `./start --version` (Windows: `.\start.cmd --version`) checks the installed version. After pulling a newer source version, run the installer again before starting. The launchers do not replace a global installation or delete configuration, credentials or models. Windows and Linux native desktop control remain incomplete. [Installation guide](docs/INSTALLATION.md)
 
 ## Choose a model
 

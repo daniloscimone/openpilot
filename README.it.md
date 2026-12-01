@@ -6,7 +6,7 @@ Scrivi una richiesta per aprire un’app, navigare nel browser o lavorare in un 
 
 [English](README.md) · [Release](https://github.com/daniloscimone/openpilot/releases) · [Risultati delle prove](docs/PROGRESS.md)
 
-Versione sorgente: **0.4.3 in anteprima**. Le build pubblicate sono nella pagina [Release](https://github.com/daniloscimone/openpilot/releases).
+Versione sorgente: **0.4.4 in anteprima**. Le build pubblicate sono nella pagina [Release](https://github.com/daniloscimone/openpilot/releases).
 
 ![Interfaccia di openpilot. nel terminale (anteprima precedente)](docs/images/tui.png)
 
@@ -24,15 +24,27 @@ Lo script seleziona una release numerica completa già pubblicata. I launcher np
 
 ### Installazione da sorgente
 
-Servono Python 3.12 e Bun 1.4.5. L’installer mostra il piano e chiede conferma prima di applicarlo. Scegli `full` per includere Chromium con Playwright. [Guida all’installazione](docs/INSTALLATION.md)
+Installa prima Python 3.12 e Bun 1.4.5. Gli script creano un ambiente privato nella cartella clonata e chiedono conferma. Il profilo predefinito `full` include Chromium con Playwright. Usa `--profile native` per il controllo nativo macOS senza il browser di test, oppure `--profile lightweight` per il core.
+
+**macOS / Linux**
 
 ```sh
 git clone https://github.com/daniloscimone/openpilot.git
 cd openpilot
-python3.12 scripts/install.py --profile native --apply
-.venv-openpilot-native/bin/pilot --version
-.venv-openpilot-native/bin/pilot
+./install
+./start
 ```
+
+**Windows (PowerShell)**
+
+```powershell
+git clone https://github.com/daniloscimone/openpilot.git
+cd openpilot
+.\install.cmd
+.\start.cmd
+```
+
+Usa `./uninstall` o `.\uninstall.cmd` per rimuovere l'ambiente sorgente selezionato. Con `--plan` visualizzi il piano, con `--yes` confermi senza interazione. Usa lo stesso `--profile NOME` per installazione, avvio e rimozione. `./start --version` (Windows: `.\start.cmd --version`) verifica la versione installata. Dopo aver scaricato una nuova versione del sorgente, esegui di nuovo l'installer prima dell'avvio. Gli script non sostituiscono l'installazione globale e non eliminano configurazioni, credenziali o modelli. Il controllo nativo del desktop su Windows e Linux è ancora incompleto. [Guida all’installazione](docs/INSTALLATION.md)
 
 ## Modelli
 

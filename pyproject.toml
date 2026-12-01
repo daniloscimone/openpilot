@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "openpilot"
-version = "0.4.3"
+version = "0.4.4"
 description = "openpilot. Local-first AI for computers, browsers and workspaces"
 readme = "README.md"
 requires-python = ">=3.12,<3.15"
