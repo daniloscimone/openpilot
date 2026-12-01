@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.4 development preview
+
+- Add executable `install`, `start` and `uninstall` scripts for macOS and Linux, plus `.cmd` launchers for Windows. All use the same source installer and default to the full profile.
+- Preview changes with `--plan`, approve with `--yes`, and select an installation profile with `--profile`. Start checks the ownership manifest, installation status and source version before launching. Uninstall preserves user data and other installations.
+- Cover launcher dispatch and source installation in CI. Native Windows desktop control remains incomplete.
+
 ## 0.4.3 development preview
 
 - Start distribution automatically on a version-changing push to main, after source verification. Verify the GHCR package before creating the release tag and publishing release assets.

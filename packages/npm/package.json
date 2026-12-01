@@ -1,6 +1,6 @@
 {
   "name": "@daniloscimone/openpilot",
-  "version": "0.4.3",
+  "version": "0.4.4",
   "description": "Installer launcher for openpilot.",
   "license": "Apache-2.0",
   "repository": {

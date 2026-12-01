@@ -1,5 +1,7 @@
 # Uninstall
 
+In a source checkout, run `./uninstall` on macOS or Linux, or `.\uninstall.cmd` on Windows. The default profile is `full`. Use the same `--profile` as installation, `--plan` to preview, or `--yes` to approve removal non-interactively. The script removes only the owned virtual environment; the checkout, shared dependencies, credentials, settings, sessions and models are preserved. It does not remove a separate global installation.
+
 Run `pilot uninstall` to see the removal plan. `pilot uninstall --apply` asks for the version-specific confirmation in a managed POSIX installation. Application mode removes owned release directories, the active release link and recognized openpilot. launchers. It keeps data under `OPENPILOT_HOME`, which defaults to `~/.config/openpilot`.
 
 ```sh

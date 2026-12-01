@@ -1,5 +1,9 @@
 # Progress
 
+## 0.4.4 · Source launchers
+
+The 0.4.3 distribution workflow succeeded (run 46513765159). Add three POSIX scripts and Windows CMD counterparts, backed by the same Python source installer. The CI plan includes dispatch tests and a lightweight source installation, version check and uninstall on Linux, macOS and Windows. Full-profile clean-system installation and native Windows/Linux input remain unverified.
+
 ## 0.4.3 · Distribution and installation (proposed)
 
 The 0.4.2 main-branch checks passed (run 46512147632). This change prepares automatic versioned distribution and a fresh-install bootstrap. External registry publication and clean-system setup checks remain pending.
