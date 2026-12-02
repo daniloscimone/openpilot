@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.5 development preview
+
+- Source installation now prepares missing Python 3.12 using a pinned, checksummed uv release on supported platforms, and downloads a verified private Bun 1.4.5 if a compatible Bun is unavailable. Reuse existing runtimes where possible.
+- Register the real user-level `pilot` executable and configure user PATH by default. Launch from any directory; refuse to overwrite unrelated installations. A new terminal may be required to load PATH changes. `--no-command` keeps installation inside the checkout.
+- Source `install` applies automatically; `--plan` stays read-only. Source uninstall removes its own command and environment while retaining user data and shared dependencies.
+- Extend CI to exercise the private Bun download and the global command outside the checkout on macOS, Linux and Windows. Native desktop support still depends on platform capabilities and OS permissions.
+
 ## 0.4.4 development preview
 
 - Add executable `install`, `start` and `uninstall` scripts for macOS and Linux, plus `.cmd` launchers for Windows. All use the same source installer and default to the full profile.

@@ -74,6 +74,8 @@ jobs:
       - run: bun test --cwd apps/tui
 
   source-launchers:
+    env:
+      OPENPILOT_MANAGED_BUN: "1"
     strategy:
       fail-fast: false
       matrix:
@@ -84,9 +86,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: '1.4.5'
       - name: Install, start and uninstall on macOS and Linux
         if: runner.os != 'Windows'
         shell: bash
@@ -95,11 +94,16 @@ jobs:
           ./install --profile lightweight --plan
           test ! -e .venv-openpilot-lightweight
           ./install --profile lightweight --yes
+          test "$(.venv-openpilot-lightweight/bin/bun --version)" = "1.4.5"
           test "$(./start --profile lightweight --version)" = "openpilot. $(cat VERSION)"
+          export PATH="$HOME/.local/bin:$PATH"
+          expected="openpilot. $(cat VERSION)"
+          (cd "$RUNNER_TEMP" && test "$(pilot --version)" = "$expected")
           ./uninstall --profile lightweight --plan
           test -d .venv-openpilot-lightweight
           ./uninstall --profile lightweight --yes
           test ! -e .venv-openpilot-lightweight
+          test ! -e "$HOME/.local/bin/pilot"
       - name: Install, start and uninstall on Windows
         if: runner.os == 'Windows'
         shell: pwsh
@@ -108,12 +112,22 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or (Test-Path .venv-openpilot-lightweight)) { throw "Install plan failed" }
           & .\install.cmd --profile lightweight --yes
           if ($LASTEXITCODE -ne 0) { throw "Installation failed" }
+          $bun = & .\.venv-openpilot-lightweight\Scripts\bun.exe --version
+          if ($LASTEXITCODE -ne 0 -or $bun -ne "1.4.5") { throw "Bun version mismatch" }
+          $expected = "openpilot. $((Get-Content VERSION -Raw).Trim())"
+          $pilotBin = Join-Path $env:LOCALAPPDATA 'openpilot\bin'
+          $env:Path = "$pilotBin;$env:Path"
+          Push-Location $env:RUNNER_TEMP
+          try {
+            $globalVersion = & pilot --version
+            if ($LASTEXITCODE -ne 0 -or $globalVersion -ne $expected) { throw "Global version mismatch" }
+          } finally { Pop-Location }
           $version = & .\start.cmd --profile lightweight --version
           if ($LASTEXITCODE -ne 0 -or $version -ne "openpilot. $((Get-Content VERSION -Raw).Trim())") { throw "Version mismatch" }
           & .\uninstall.cmd --profile lightweight --plan
           if ($LASTEXITCODE -ne 0 -or -not (Test-Path .venv-openpilot-lightweight)) { throw "Removal plan failed" }
           & .\uninstall.cmd --profile lightweight --yes
-          if ($LASTEXITCODE -ne 0 -or (Test-Path .venv-openpilot-lightweight)) { throw "Removal failed" }
+          if ($LASTEXITCODE -ne 0 -or (Test-Path .venv-openpilot-lightweight) -or (Test-Path (Join-Path $pilotBin 'pilot.cmd'))) { throw "Removal failed" }
 
   secrets:
     runs-on: ubuntu-latest

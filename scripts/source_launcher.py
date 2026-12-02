@@ -8,6 +8,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pilot_command
+
 ROOT = Path(__file__).resolve().parents[1]
 PROFILES = ("full", "native", "lightweight", "developer", "cloud-only")
 
@@ -23,6 +25,7 @@ def main(argv=None):
             command.add_argument("--yes", action="store_true", help="Approve the selected operation.")
         if name == "install":
             command.add_argument("--wheelhouse", type=Path)
+            command.add_argument("--no-command", action="store_true", help="Install only inside the checkout.")
         if name == "start":
             command.add_argument("--version", action="store_true")
     args = parser.parse_args(argv)
@@ -44,7 +47,8 @@ def main(argv=None):
         except (OSError, ValueError):
             print(f"Run the install launcher with --profile {args.profile} first.", file=sys.stderr)
             return 1
-        env = {**os.environ, "OPENPILOT_TUI": str(ROOT / "apps/tui/src/index.ts")}
+        env = {**os.environ, "OPENPILOT_TUI": str(ROOT / "apps/tui/src/index.ts"),
+               "PATH": str(python.parent) + os.pathsep + os.environ.get("PATH", "")}
         command = [str(python), "-m", "openpilot.cli"]
         if args.version:
             command.append("--version")
@@ -55,16 +59,32 @@ def main(argv=None):
     if args.plan:
         command.append("--plan-only")
     elif args.command == "install":
-        command.append("--apply")
-        if args.yes:
-            command.extend(["--confirm", "INSTALL"])
+        command.extend(["--apply", "--confirm", "INSTALL"])
     else:
         command.append("--remove")
         if args.yes:
             command.extend(["--confirm", f"REMOVE {args.profile}"])
     if args.command == "install" and args.wheelhouse:
         command.extend(["--wheelhouse", str(args.wheelhouse.resolve())])
-    return subprocess.call(command, cwd=ROOT)
+    register = args.command == "install" and not args.plan and not args.no_command
+    if register:
+        try:
+            pilot_command.check(ROOT, args.profile)
+        except (OSError, ValueError) as error:
+            print(error, file=sys.stderr)
+            return 1
+        print(f"Will register {pilot_command.command_path()} and configure user PATH if needed.", flush=True)
+    status = subprocess.call(command, cwd=ROOT)
+    if status == 0 and not args.plan:
+        try:
+            if register:
+                pilot_command.register(ROOT, args.profile)
+            elif args.command == "uninstall":
+                pilot_command.remove(ROOT, args.profile)
+        except (OSError, ValueError) as error:
+            print(error, file=sys.stderr)
+            return 1
+    return status
 
 
 if __name__ == "__main__":

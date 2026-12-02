@@ -6,13 +6,13 @@ Scrivi una richiesta per aprire un’app, navigare nel browser o lavorare in un 
 
 [English](README.md) · [Release](https://github.com/daniloscimone/openpilot/releases) · [Risultati delle prove](docs/PROGRESS.md)
 
-Versione sorgente: **0.4.4 in anteprima**. Le build pubblicate sono nella pagina [Release](https://github.com/daniloscimone/openpilot/releases).
+Versione sorgente: **0.4.5 in anteprima**. Le build pubblicate sono nella pagina [Release](https://github.com/daniloscimone/openpilot/releases).
 
 ![Interfaccia di openpilot. nel terminale (anteprima precedente)](docs/images/tui.png)
 
 ## Installazione
 
-Con Python 3.12 e Bun 1.4.5 già installati, scarica e controlla l’installer gestito per macOS o Linux:
+Con Python 3.12 installato, scarica e controlla l’installer gestito per macOS o Linux. Dalla versione 0.4.5 Bun viene preparato automaticamente:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/daniloscimone/openpilot/main/scripts/bootstrap.py -o openpilot-install.py
@@ -24,7 +24,7 @@ Lo script seleziona una release numerica completa già pubblicata. I launcher np
 
 ### Installazione da sorgente
 
-Installa prima Python 3.12 e Bun 1.4.5. Gli script creano un ambiente privato nella cartella clonata e chiedono conferma. Il profilo predefinito `full` include Chromium con Playwright. Usa `--profile native` per il controllo nativo macOS senza il browser di test, oppure `--profile lightweight` per il core.
+Esegui l’installer dalla cartella clonata. Riutilizza Python 3.12 e Bun 1.4.5 quando sono disponibili; altrimenti li prepara automaticamente con download verificati. Installa le dipendenze in un ambiente privato e registra il comando utente `pilot`. Il profilo predefinito `full` include Chromium con Playwright. Usa `--profile native` per il controllo nativo macOS senza il browser di test, oppure `--profile lightweight` per il core.
 
 **macOS / Linux**
 
@@ -44,7 +44,7 @@ cd openpilot
 .\start.cmd
 ```
 
-Usa `./uninstall` o `.\uninstall.cmd` per rimuovere l'ambiente sorgente selezionato. Con `--plan` visualizzi il piano, con `--yes` confermi senza interazione. Usa lo stesso `--profile NOME` per installazione, avvio e rimozione. `./start --version` (Windows: `.\start.cmd --version`) verifica la versione installata. Dopo aver scaricato una nuova versione del sorgente, esegui di nuovo l'installer prima dell'avvio. Gli script non sostituiscono l'installazione globale e non eliminano configurazioni, credenziali o modelli. Il controllo nativo del desktop su Windows e Linux è ancora incompleto. [Guida all’installazione](docs/INSTALLATION.md)
+Terminata l’installazione, puoi usare `pilot` o `pilot --version` da qualsiasi cartella. Apri un nuovo terminale se il PATH è stato aggiornato. Usa `./uninstall` o `.\uninstall.cmd` per rimuovere l’ambiente e il comando di sua proprietà. Con `--plan` visualizzi il piano, con `--yes` confermi la rimozione senza interazione e con `--no-command` installi solo nella cartella clonata. Usa lo stesso `--profile NOME` per installazione, avvio e rimozione. `./start --version` (Windows: `.\start.cmd --version`) verifica la versione installata. Dopo aver scaricato una nuova versione del sorgente, esegui di nuovo l'installer prima dell'avvio. Gli script non sostituiscono l'installazione globale e non eliminano configurazioni, credenziali o modelli. Il controllo nativo del desktop su Windows e Linux è ancora incompleto. [Guida all’installazione](docs/INSTALLATION.md)
 
 ## Modelli
 

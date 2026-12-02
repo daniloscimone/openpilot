@@ -178,7 +178,8 @@ exec "$app_root/.venv-openpilot-full/bin/python" -m openpilot.cli "$@"
                             'from importlib.metadata import version; print(version("openpilot"))')
         if metadata != Version.parse(version).wheel_version():
             raise RuntimeError("The staged Python metadata does not match the release version.")
-        bun = shutil.which("bun", path=str(self.root / "bin") + os.pathsep + os.environ.get("PATH", ""))
+        bun = shutil.which("bun", path=os.pathsep.join((str(runtime), str(self.root / "bin"),
+                                                        os.environ.get("PATH", ""))))
         if not bun:
             raise RuntimeError("The managed OpenTUI installation requires Bun.")
         self.run(bun, "--eval", 'await import("@opentui/core")', cwd=stage / "apps/tui")

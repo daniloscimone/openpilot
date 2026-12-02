@@ -16,3 +16,5 @@ build/
 .coverage
 /prompt.txt
 .venv-openpilot-*/
+
+.openpilot-python-path
