@@ -1,5 +1,9 @@
 # Progress
 
+## 0.4.5 · Automatic runtime setup and user command
+
+The 0.4.4 source release is published. A macOS ARM64 user reported that the root installer halted because Bun was absent and `pilot` was not on PATH. The new implementation downloads only the missing verified runtime, and registers a real user command without replacing an unrelated installation. The root installer also has a Python bootstrap for supported platforms. CI includes a forced private Bun download, global version checks outside the checkout, and removal. Full native desktop control and actual user-machine validation remain separate.
+
 ## 0.4.4 · Source launchers
 
 The 0.4.3 distribution workflow succeeded (run 46513765159). Add three POSIX scripts and Windows CMD counterparts, backed by the same Python source installer. The CI plan includes dispatch tests and a lightweight source installation, version check and uninstall on Linux, macOS and Windows. Full-profile clean-system installation and native Windows/Linux input remain unverified.

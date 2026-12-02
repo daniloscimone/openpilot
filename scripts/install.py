@@ -11,6 +11,8 @@ import tomllib
 import venv
 from pathlib import Path
 
+from bun_runtime import ensure as ensure_bun
+
 ROOT = Path(__file__).resolve().parents[1]
 PROFILES = {
     "lightweight": (),
@@ -40,7 +42,8 @@ def plan(profile: str, wheelhouse: Path | None) -> dict:
                       "ollama": shutil.which("ollama")},
         "packages": packages, "bun_locks": ["apps/tui/bun.lock"], "browsers": ["chromium"] if "browser" in extras else [],
         "wheel_source": str(wheelhouse) if wheelhouse else "configured Python package index",
-        "bun_source": "entries pinned in Bun lockfiles", "download_bytes": None,
+        "bun_source": "Reuse Bun 1.4.5 or download the checksummed official archive into the environment",
+        "download_bytes": None,
         "free_bytes": shutil.disk_usage(ROOT).free, "local_models": [],
         "uninstall": {"remove": [str(target)], "preserve": {
             "source": str(ROOT), "tui_dependencies": str(ROOT / "apps/tui/node_modules"),
@@ -58,12 +61,6 @@ def install(profile: str, wheelhouse: Path | None) -> None:
         raise SystemExit("Choose a profile without an unmanaged environment at its install path.")
     if sys.version_info[:2] != (3, 12):
         raise SystemExit("Run the installer with Python 3.12.")
-    bun = shutil.which("bun")
-    if not bun:
-        raise SystemExit("Install Bun 1.4.5 or add it to PATH, then run setup again.")
-    version = subprocess.check_output([bun, "--version"], text=True).strip()
-    if version != "1.4.5":
-        raise SystemExit(f"Expected Bun 1.4.5, found {version}.")
     if shutil.disk_usage(ROOT).free < 1024**3:
         raise SystemExit("Free disk space is below the installer threshold.")
     if not target.exists():
@@ -74,6 +71,7 @@ def install(profile: str, wheelhouse: Path | None) -> None:
     venv.EnvBuilder(with_pip=True).create(target)
     bindir = target / ("Scripts" if os.name == "nt" else "bin")
     python = bindir / ("python.exe" if os.name == "nt" else "python")
+    bun = ensure_bun(bindir, offline=wheelhouse is not None)
     source = "." if not extras else ".[" + ",".join(extras) + "]"
     pip = [str(python), "-m", "pip", "install", "--require-virtualenv"]
     if wheelhouse:
@@ -136,6 +134,9 @@ def main() -> int:
         if confirmation != expected:
             return 1
         shutil.rmtree(target)
+        from pilot_command import remove
+
+        remove(ROOT, profile)
         return 0
     if args.apply:
         confirmation = args.confirm or (input("Type INSTALL to apply this plan: ") if sys.stdin.isatty() else "")
@@ -143,8 +144,8 @@ def main() -> int:
             return 1
         try:
             install(profile, args.wheelhouse.resolve() if args.wheelhouse else None)
-        except subprocess.CalledProcessError as error:
-            print(f"Setup stopped on process exit {error.returncode}. Run setup again to retry.", file=sys.stderr)
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            print(f"Setup stopped: {error}. Run setup again to retry.", file=sys.stderr)
             return 1
     return 0
 

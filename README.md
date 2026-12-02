@@ -6,13 +6,13 @@ Use a natural-language request to open an installed app, navigate in a browser o
 
 [Italiano](README.it.md) · [Releases](https://github.com/daniloscimone/openpilot/releases) · [Test results](docs/PROGRESS.md)
 
-Current source: **0.4.4 development preview**. Published builds are listed under [Releases](https://github.com/daniloscimone/openpilot/releases).
+Current source: **0.4.5 development preview**. Published builds are listed under [Releases](https://github.com/daniloscimone/openpilot/releases).
 
 ![openpilot. terminal interface (earlier preview)](docs/images/tui.png)
 
 ## Install
 
-With Python 3.12 and Bun 1.4.5 already installed, download and inspect the managed installer for macOS or Linux:
+With Python 3.12 installed, download and inspect the managed installer for macOS or Linux. Releases 0.4.5 and newer prepare Bun automatically:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/daniloscimone/openpilot/main/scripts/bootstrap.py -o openpilot-install.py
@@ -24,7 +24,7 @@ This selects a complete published numeric preview release. npm and Homebrew laun
 
 ### Install from source
 
-Install Python 3.12 and Bun 1.4.5 first. The launchers install into a private environment in the checkout and ask for confirmation. The default `full` profile includes Playwright Chromium. Use `--profile native` for macOS native control without the testing browser, or `--profile lightweight` for the core.
+Run the installer from a checkout. It reuses Python 3.12 and Bun 1.4.5 when available; otherwise it prepares them automatically using verified downloads. It installs dependencies into a private environment and registers a user-level `pilot` command. The default `full` profile includes Playwright Chromium. Use `--profile native` for macOS native control without the testing browser, or `--profile lightweight` for the core.
 
 **macOS / Linux**
 
@@ -44,7 +44,7 @@ cd openpilot
 .\start.cmd
 ```
 
-Run `./uninstall` or `.\uninstall.cmd` to remove the selected source environment. Use `--plan` to preview, `--yes` to approve non-interactively, and `--profile NAME` consistently across commands. `./start --version` (Windows: `.\start.cmd --version`) checks the installed version. After pulling a newer source version, run the installer again before starting. The launchers do not replace a global installation or delete configuration, credentials or models. Windows and Linux native desktop control remain incomplete. [Installation guide](docs/INSTALLATION.md)
+After installation, run `pilot` or `pilot --version` from any directory. Open a new terminal if PATH was updated. Run `./uninstall` or `.\uninstall.cmd` to remove the selected environment and its owned command. Use `--plan` to preview, `--yes` to approve removal non-interactively, `--no-command` for checkout-only installation, and `--profile NAME` consistently across commands. `./start --version` (Windows: `.\start.cmd --version`) checks the installed version. After pulling a newer source version, run the installer again before starting. The launchers do not replace a global installation or delete configuration, credentials or models. Windows and Linux native desktop control remain incomplete. [Installation guide](docs/INSTALLATION.md)
 
 ## Choose a model
 

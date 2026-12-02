@@ -60,7 +60,12 @@ def parser() -> argparse.ArgumentParser:
     for command in ("setup", "install", "repair", "uninstall"):
         setup = sub.add_parser(command)
         setup.add_argument("--profile", choices=("lightweight", "native", "full", "developer", "cloud-only"),
-                           default="lightweight")
+                           default=(Path(sys.prefix).name.removeprefix(".venv-openpilot-")
+                                    if Path(sys.prefix).name in {
+                                        ".venv-openpilot-lightweight", ".venv-openpilot-native",
+                                        ".venv-openpilot-full", ".venv-openpilot-developer",
+                                        ".venv-openpilot-cloud-only",
+                                    } else "lightweight"))
         setup.add_argument("--wheelhouse", type=Path)
         setup.add_argument("--apply", action="store_true")
         setup.add_argument("--confirm", help="Apply the exact confirmation shown by the setup plan.")
@@ -221,7 +226,8 @@ def main() -> int:
             return subprocess.call(command)
         if args.command in (None, "tui", "local"):
             entry = tui_entry()
-            bun = shutil.which("bun")
+            bindir = Path(sys.executable).parent
+            bun = shutil.which("bun", path=str(bindir) + os.pathsep + os.environ.get("PATH", ""))
             if not entry or not bun:
                 raise RuntimeError("Install Bun and the TUI dependencies from the project checkout.")
             env = {**os.environ, "OPENPILOT_PYTHON": sys.executable}

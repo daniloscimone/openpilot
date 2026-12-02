@@ -140,7 +140,10 @@ exec "$app_root/.venv-openpilot-full/bin/python" -m openpilot.cli "$@"
             for command in (pilot, alias):
                 if subprocess.check_output([command, "--version"], text=True).strip() != "openpilot. " + version:
                     raise ValueError("Installed CLI version differs.")
-            subprocess.run(["bun", "--eval", 'await import("@opentui/core")'], cwd=stage / "apps/tui", check=True)
+            bun = shutil.which("bun", path=str(runtime / "bin") + os.pathsep + os.environ.get("PATH", ""))
+            if not bun:
+                raise ValueError("The installed release has no Bun executable.")
+            subprocess.run([bun, "--eval", 'await import("@opentui/core")'], cwd=stage / "apps/tui", check=True)
         except BaseException:
             for path in reversed(created):
                 path.unlink(missing_ok=True)
@@ -163,10 +166,9 @@ def main():
     version = choose(json.loads(fetch(API + "/releases?per_page=50", 8 * 1024 * 1024)), args.tag)
     print(f"Release v{version}; install under ~/.local/share/openpilot and ~/.local/bin.")
     print("Installs full-profile dependencies and Chromium; retains existing models and Ollama.")
+    print("Releases 0.4.5 and newer download verified Bun when missing; earlier releases require Bun 1.4.5.")
     if args.plan:
         return
-    if not shutil.which("bun") or subprocess.check_output(["bun", "--version"], text=True).strip() != "1.4.5":
-        parser.error("Install Bun 1.4.5 first.")
     if not args.yes and (not sys.stdin.isatty() or input("Type INSTALL to proceed: ") != "INSTALL"):
         parser.error("Installation not approved.")
     commit = json.loads(fetch(API + "/commits/v" + version, 8 * 1024 * 1024))["sha"]
